@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { buildTools, describeDiff, type BuildCalc } from '../../src/core/ai/buildTools'
+import { breakdownText, buildTools, describeDiff, type BuildCalc } from '../../src/core/ai/buildTools'
 import type { ModImpact, TreeOptions } from '../../src/core/pob/PobBridge'
 
 const d = (before: number, after: number) => ({ before, after, delta: after - before })
@@ -51,8 +51,37 @@ function fakeCalc(log: unknown[] = []): BuildCalc {
       log.push({ mods, keepLines })
       return { lines: [...mods.map((m) => m.text.replace('#', String(m.value))), ...(keepLines ?? [])], diff: { TotalEHP: d(5000, 5300) } }
     },
-    compareItem: async () => ({ slot: 'Helmet', item: { name: 'X', rarity: 'RARE' }, before: base, after: base, diff: {} }),
-    priceOf: () => null
+    compareItem: async (text) => {
+      log.push({ compared: text })
+      return { slot: 'Boots', item: { name: 'X', rarity: 'UNIQUE' }, before: base, after: base, diff: { TotalEHP: d(5000, 5250) } }
+    },
+    gemInfo: async (name) =>
+      name === 'Brutality I'
+        ? {
+            found: true,
+            name: 'Brutality I',
+            support: true,
+            tags: 'Support, Physical',
+            description: 'Boosts Physical damage.',
+            family: 'Brutality',
+            requiresSkillTypes: ['Damage', 'Attack'],
+            excludesSkillTypes: [],
+            fitsMainSkill: true,
+            usedOnCharacter: false
+          }
+        : { found: false, suggestions: ['Brutality I', 'Brutality II'] },
+    searchPassives: async () => ({
+      total: 2,
+      nodes: [
+        { id: 50, name: 'Sturdy', kind: 'small', stats: ['+10 to maximum Life'], allocated: true, ascendancy: false },
+        { id: 60, name: 'Far Notable', kind: 'notable', stats: ['+30 to maximum Life'], allocated: false, ascendancy: false, cost: 7, pathIds: [61, 62, 60] }
+      ]
+    }),
+    searchUniques: async () => ({
+      total: 1,
+      uniques: [{ name: "Atziri's Step", base: 'Cinched Boots', itemType: 'boots', levelRequirement: 65, lines: ['30% increased Movement Speed'], text: 'Rarity: Unique\nAtziri' }]
+    }),
+    priceOf: (name) => (name === "Atziri's Step" ? 12.5 : null)
   }
 }
 
@@ -79,7 +108,7 @@ describe('build calculations for the AI', () => {
     expect(log).toEqual([{ add: [9, 10, 2], remove: [7, 8] }])
     expect(res).toContain('Takes ~3 point(s), frees ~2.')
     expect(res).toContain('Effective HP')
-    expect(await tools.find((t) => t.name === 'test_passive_change')!.run({ add: ['Made Up Node'] })).toMatch(/Not in passive_options.*Made Up Node/)
+    expect(await tools.find((t) => t.name === 'test_passive_change')!.run({ add: ['Made Up Node'] })).toMatch(/Not found.*Made Up Node/)
     expect(await tools.find((t) => t.name === 'test_passive_change')!.run({ add: ['#99'] })).toMatch(/no node #99/)
     expect(await tools.find((t) => t.name === 'test_passive_change')!.run({ add: ['Dexterity'] })).toMatch(/several nodes are named "Dexterity": use its #id \(#3, #4\)/)
   })
@@ -101,5 +130,44 @@ describe('build calculations for the AI', () => {
     await tool(calc, 'test_item_stats').run({ slot: 'Helmet', stats: [{ id: 'explicit.life', value: 90 }], keep_resistances: false })
     expect(log[1]!.keepLines).toEqual([])
     expect(await tool(calc, 'test_item_stats').run({ slot: 'Helmet', stats: [{ id: 'made.up', value: 1 }] })).toMatch(/Unknown stat ids/)
+  })
+
+  it('game data is looked up, never guessed: gems, passives anywhere on the tree, uniques', async () => {
+    const log: unknown[] = []
+    const calc = fakeCalc(log)
+    const tools = buildTools(calc)
+    const run = (name: string, args: Record<string, unknown>) => tools.find((t) => t.name === name)!.run(args)
+    const gem = await run('gem_info', { name: 'Brutality I' })
+    expect(gem).toContain('Brutality I — support gem')
+    expect(gem).toContain('Supports skills of type: Damage, Attack')
+    expect(gem).toContain('Fits the main skill.')
+    expect(await run('gem_info', { name: 'Martial Tempo' })).toBe('No gem named "Martial Tempo". Close names: Brutality I, Brutality II')
+
+    const found = await run('search_passives', { query: 'life' })
+    expect(found).toContain('- Sturdy (#50) [small, already allocated]')
+    expect(found).toContain('- Far Notable (#60) [notable, 7 points away]')
+    // A node found by search can be tested, with its whole path.
+    expect(await run('test_passive_change', { add: ['#60'] })).toContain('Takes ~7 point(s)')
+    expect(log).toContainEqual({ add: [61, 62, 60], remove: [] })
+
+    expect(await run('test_unique', { name: "Atziri's Step" })).toMatch(/search it first/)
+    expect(await run('search_uniques', { query: 'movement speed', item_type: 'boots' })).toContain("- Atziri's Step (Cinched Boots, level 65, ~12.5 div): 30% increased Movement Speed")
+    expect(await run('test_unique', { name: "atziri's step" })).toContain("Atziri's Step in Boots (average rolls): Effective HP")
+  })
+
+  it('build details in words for the AI', () => {
+    const text = breakdownText({
+      info: {},
+      items: [{ slot: 'Weapon 1', name: 'Crude Bow', rarity: 'NORMAL' }],
+      offence: { averageHit: 12, usesPerSecond: 0.93, projectiles: 3, damageTypes: [{ type: 'Lightning', average: 9, share: 0.9 }, { type: 'Physical', average: 1, share: 0.1 }] },
+      defence: { life: 309, evasion: 7, meleeEvadeChance: 0, maxHits: { Physical: 309, Fire: 206 } },
+      tree: { keystones: [], notables: ['Honed Instincts'], ascendancy: [] },
+      skills: [{ enabled: true, gems: [{ name: 'Lightning Arrow', level: 5, quality: 0, support: false, enabled: true }, { name: 'Multishot I', level: 1, quality: 0, support: true, enabled: true }] }]
+    })
+    expect(text).toContain('Main skill damage by type: Lightning 90%, Physical 10%')
+    expect(text).toContain('Offence: average hit 12, 0.93 uses per second, 3 projectile(s)')
+    expect(text).toContain('Biggest hit survived: Physical 309, Fire 206')
+    expect(text).toContain('Skill group: Lightning Arrow (level 5); supports: Multishot I')
+    expect(text).toContain('Notables: Honed Instincts')
   })
 })

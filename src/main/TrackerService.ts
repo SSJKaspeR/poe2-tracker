@@ -3,7 +3,7 @@ import { DEFAULT_OVERLAY_HOTKEY, overlayHotkeyLabel } from '../shared/hotkeys'
 import { AI_PROVIDERS, AiError, askAi, DEFAULT_AI_MODELS, DEFAULT_OLLAMA_URL, listOllamaModels, type AiProvider, type Http } from '../core/ai/providers'
 import { buildCoachPrompt, chatSystem, comparisonPrompt } from '../core/ai/prompts'
 import { ToolChat } from '../core/ai/chat'
-import { buildTools, type BuildCalc } from '../core/ai/buildTools'
+import { breakdownText, buildTools, type BuildCalc } from '../core/ai/buildTools'
 import { existsSync, readFileSync, statSync } from 'node:fs'
 import axios from 'axios'
 import { isLang, langFromLocale, translator, type Lang, type Translator } from '../shared/i18n'
@@ -1059,9 +1059,11 @@ export class TrackerService extends EventEmitter {
         if (!brief.ok) return brief
         const snap = await this.buildSnapshot()
         const slots = snap.ok && snap.value ? (snap.value.items ?? []).map((i) => i.slot) : []
+        // The build in detail (damage types, defences, gems, keystones), so the AI understands why it works.
+        const details = await wrap(() => this.withPob(() => this.pob!.buildBreakdown()))
         const chat = new ToolChat(
           { provider: p, model: this.aiModel(p), apiKey: this.aiKey(p), ollamaUrl: this.ollamaUrl },
-          chatSystem(this.getLanguage(), brief.value.user, slots),
+          chatSystem(this.getLanguage(), brief.value.user, slots, details.ok ? breakdownText(details.value) : null),
           buildTools(this.buildCalc(slots)),
           this.http
         )
@@ -1097,6 +1099,9 @@ export class TrackerService extends EventEmitter {
       tradeWeights: (slot) => this.withPob(() => pob().tradeWeights(slot)),
       tradePreview: (slot, mods, keepLines) => this.withPob(() => pob().tradePreview(slot, mods, undefined, keepLines)),
       compareItem: (text) => this.withPob(() => pob().compareItem(text)),
+      gemInfo: (name) => this.withPob(() => pob().gemInfo(name)),
+      searchPassives: (query) => this.withPob(() => pob().searchPassives(query)),
+      searchUniques: (query, itemType) => this.withPob(() => pob().searchUniques(query, itemType)),
       priceOf: (name) => this.priceBook.get(name)?.value ?? null
     }
   }

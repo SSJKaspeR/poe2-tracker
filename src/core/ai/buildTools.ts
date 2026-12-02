@@ -1,4 +1,15 @@
-import type { ItemComparison, ModImpact, StatChange, SupportOptions, TradeWeights, TreeOptions } from '../pob/PobBridge'
+import type {
+  BuildBreakdown,
+  GemInfo,
+  ItemComparison,
+  ModImpact,
+  PassiveSearchNode,
+  StatChange,
+  SupportOptions,
+  TradeWeights,
+  TreeOptions,
+  UniqueInfo
+} from '../pob/PobBridge'
 import { summarizeImpact } from '../../shared/impact'
 import { EXTRA_STAT_LABELS, STAT_LABELS, formatStat } from '../../renderer/src/format'
 import type { ChatTool } from './chat'
@@ -22,6 +33,9 @@ export interface BuildCalc {
     keepLines?: string[]
   ): Promise<{ lines: string[]; diff: Record<string, StatChange> }>
   compareItem(itemText: string): Promise<ItemComparison>
+  gemInfo(name: string): Promise<GemInfo>
+  searchPassives(query: string): Promise<{ total: number; nodes: PassiveSearchNode[] }>
+  searchUniques(query: string, itemType?: string): Promise<{ total: number; uniques: UniqueInfo[] }>
   /** Market price in divine of a gem or unique, null when unknown. */
   priceOf(name: string): number | null
 }
@@ -91,6 +105,10 @@ export function buildTools(calc: BuildCalc): ChatTool[] {
   const treeData = async () => (tree ??= await calc.treeOptions())
   let supports: SupportOptions | null = null
   const supportData = async () => (supports ??= await calc.supportOptions())
+  /** Nodes found by search_passives, so they can be tested too. */
+  const searched = new Map<number, PassiveSearchNode>()
+  /** Uniques found by search_uniques, by name. */
+  const uniques = new Map<string, UniqueInfo>()
   const weights = new Map<string, TradeWeights>()
   const weightsOf = async (slot: string) => {
     let w = weights.get(slot)
@@ -122,7 +140,7 @@ export function buildTools(calc: BuildCalc): ChatTool[] {
     {
       name: 'test_passive_change',
       description:
-        'Calculates a passive tree change on the build: nodes to take (their path is included) and nodes to remove, together. Nodes come from passive_options.',
+        'Calculates a passive tree change on the build: nodes to take (their path is included) and nodes to remove, together. Nodes to take come from passive_options or search_passives; nodes to remove from passive_options.',
       parameters: {
         type: 'object',
         properties: {
@@ -138,8 +156,14 @@ export function buildTools(calc: BuildCalc): ChatTool[] {
         const problems: string[] = []
         let cost = 0
         let freed = 0
+        const reachable = [
+          ...t.adds,
+          ...[...searched.values()]
+            .filter((n) => !n.allocated && !n.ascendancy && n.pathIds?.length && !t.adds.some((a) => a.id === n.id))
+            .map((n) => ({ ...n, cost: n.cost ?? n.pathIds!.length, pathIds: n.pathIds! }))
+        ]
         for (const arg of strings(args.add)) {
-          const a = findNode(t.adds, arg)
+          const a = findNode(reachable, arg)
           if (typeof a === 'string') problems.push(a)
           else {
             a.pathIds.forEach((id) => addIds.add(id))
@@ -154,7 +178,7 @@ export function buildTools(calc: BuildCalc): ChatTool[] {
             freed += r.cost
           }
         }
-        if (problems.length) return `Not in passive_options (call it first): ${problems.join('; ')}`
+        if (problems.length) return `Not found (use #ids from passive_options or search_passives): ${problems.join('; ')}`
         if (!addIds.size && !removeIds.size) return 'Nothing to test: give nodes to add and/or remove.'
         const res = await calc.treeSwap([...addIds], [...removeIds])
         return `Takes ~${cost} point(s), frees ~${freed}.\n${describeDiff(res.diff, t.before)}`
@@ -275,6 +299,88 @@ export function buildTools(calc: BuildCalc): ChatTool[] {
       }
     },
     {
+      name: 'gem_info',
+      description:
+        "Looks up a skill or support gem in Path of Building's game data: what it does, its tags, the skill types it supports, whether it fits the main skill and whether the character already uses it. Use it instead of your memory: gem names and effects change between leagues.",
+      parameters: { type: 'object', properties: { name: { type: 'string', description: 'Gem name, e.g. "Brutality I"' } }, required: ['name'], additionalProperties: false },
+      async run(args) {
+        const g = await calc.gemInfo(String(args.name ?? ''))
+        if (!g.found) {
+          return g.suggestions.length
+            ? `No gem named "${String(args.name)}". Close names: ${g.suggestions.join(', ')}`
+            : `No gem named "${String(args.name)}" in the game data.`
+        }
+        const out = [`${g.name} — ${g.support ? 'support gem' : `${g.gemType ?? 'skill'} gem`}${g.tier ? `, tier ${g.tier}` : ''}`]
+        if (g.tags) out.push(`Tags: ${g.tags}`)
+        if (g.description) out.push(`Effect: ${g.description}`)
+        if (g.family) out.push(`Family: ${g.family} (only one support of a family per skill)`)
+        if (g.support) {
+          if (g.requiresSkillTypes.length) out.push(`Supports skills of type: ${g.requiresSkillTypes.join(', ')}`)
+          if (g.excludesSkillTypes.length) out.push(`Cannot support: ${g.excludesSkillTypes.join(', ')}`)
+          if (g.fitsMainSkill !== undefined) out.push(g.fitsMainSkill ? 'Fits the main skill.' : 'Does NOT fit the main skill.')
+        } else {
+          const req = [g.reqStr ? `${g.reqStr} Str` : '', g.reqDex ? `${g.reqDex} Dex` : '', g.reqInt ? `${g.reqInt} Int` : ''].filter(Boolean)
+          if (req.length) out.push(`Attribute weighting: ${req.join(', ')}`)
+        }
+        out.push(g.usedOnCharacter ? 'Already used on this character.' : 'Not used on this character.')
+        const price = calc.priceOf(g.name)
+        if (price !== null) out.push(`Market price: ~${price.toFixed(2)} div`)
+        return out.join('\n')
+      }
+    },
+    {
+      name: 'search_passives',
+      description:
+        'Searches the whole passive tree for nodes whose name or stats contain a text (e.g. "lightning damage", "evasion", "spirit"), with the points needed to reach them from the current tree. Found nodes can then be tested with test_passive_change by #id.',
+      parameters: { type: 'object', properties: { query: { type: 'string' } }, required: ['query'], additionalProperties: false },
+      async run(args) {
+        const res = await calc.searchPassives(String(args.query ?? ''))
+        if (!res.nodes.length) return `No passive node mentions "${String(args.query)}".`
+        res.nodes.forEach((n) => searched.set(n.id, n))
+        const out = [`${res.total} node(s) mention "${String(args.query)}"${res.total > res.nodes.length ? `, the ${res.nodes.length} closest` : ''}:`]
+        for (const n of res.nodes) {
+          const where = n.allocated ? 'already allocated' : n.ascendancy ? 'ascendancy (not testable here)' : n.cost ? `${n.cost} point${n.cost > 1 ? 's' : ''} away` : 'not reachable'
+          out.push(`- ${n.name} (#${n.id}) [${n.kind}, ${where}]: ${n.stats.join(' / ')}`)
+        }
+        return out.join('\n')
+      }
+    },
+    {
+      name: 'search_uniques',
+      description:
+        "Searches Path of Building's unique item database for uniques whose name or lines contain a text (e.g. \"movement speed\", \"Spirit\"), optionally of one item type (boots, gloves, helmet, body armour, belt, ring, amulet, bow, …). Gives their lines and market price; test one with test_unique.",
+      parameters: {
+        type: 'object',
+        properties: { query: { type: 'string' }, item_type: { type: 'string' } },
+        required: ['query'],
+        additionalProperties: false
+      },
+      async run(args) {
+        const res = await calc.searchUniques(String(args.query ?? ''), args.item_type ? String(args.item_type) : undefined)
+        if (!res.uniques.length) return `No unique mentions "${String(args.query)}".`
+        const out = [`${res.total} unique(s) found${res.total > res.uniques.length ? `, first ${res.uniques.length}` : ''}:`]
+        for (const u of res.uniques) {
+          uniques.set(norm(u.name), u)
+          const price = calc.priceOf(u.name)
+          out.push(
+            `- ${u.name} (${u.base ?? u.itemType}${u.levelRequirement ? `, level ${u.levelRequirement}` : ''}${price !== null ? `, ~${price.toFixed(1)} div` : ', no price'}): ${u.lines.join(' / ')}`
+          )
+        }
+        return out.join('\n')
+      }
+    },
+    {
+      name: 'test_unique',
+      description: 'Calculates equipping a unique found with search_uniques (average rolls) instead of the current item of its slot.',
+      parameters: { type: 'object', properties: { name: { type: 'string' } }, required: ['name'], additionalProperties: false },
+      async run(args) {
+        const u = uniques.get(norm(String(args.name ?? '')))
+        if (!u) return `"${String(args.name)}" was not found by search_uniques yet: search it first.`
+        const res = await calc.compareItem(u.text)
+        return `${u.name} in ${res.slot} (average rolls): ${describeDiff(res.diff, res.before)}`
+      }
+    },
+    {
       name: 'compare_item',
       description: 'Compares an item the player pasted (text copied in game with Ctrl+C) with what is equipped in its slot.',
       parameters: {
@@ -298,4 +404,57 @@ function score(diff: Record<string, StatChange>): number {
     return d && d.before ? (d.delta / Math.abs(d.before)) * 100 : 0
   }
   return pct('CombinedDPS') + pct('TotalEHP')
+}
+
+/** The build in detail, for the AI's starting context. */
+export function breakdownText(b: BuildBreakdown): string {
+  const out: string[] = []
+  const o = b.offence
+  const pct = (v: number | undefined) => (v === undefined ? null : `${Math.round(v)}%`)
+  const n = (v: number | undefined, digits = 0) => (v === undefined ? null : v.toLocaleString('en', { maximumFractionDigits: digits }))
+  if (o.damageTypes.length) {
+    out.push(`Main skill damage by type: ${o.damageTypes.map((d) => `${d.type} ${Math.round(d.share * 100)}%`).join(', ')}`)
+  }
+  const offence = [
+    o.averageHit !== undefined ? `average hit ${n(o.averageHit)}` : null,
+    o.usesPerSecond !== undefined ? `${n(o.usesPerSecond, 2)} uses per second` : null,
+    o.critChance !== undefined ? `crit chance ${n(o.critChance, 1)}%` : null,
+    o.hitChance !== undefined ? `hit chance ${pct(o.hitChance)}` : null,
+    o.projectiles ? `${n(o.projectiles)} projectile(s)` : null,
+    o.areaRadiusMetres ? `area radius ${n(o.areaRadiusMetres, 1)} m` : null,
+    o.dotDps ? `damage over time ${n(o.dotDps)}/s` : null,
+    o.bleedDps ? `bleed ${n(o.bleedDps)}/s` : null,
+    o.igniteDps ? `ignite ${n(o.igniteDps)}/s` : null,
+    o.poisonDps ? `poison ${n(o.poisonDps)}/s` : null
+  ].filter(Boolean)
+  if (offence.length) out.push(`Offence: ${offence.join(', ')}`)
+  const d = b.defence
+  const defence = [
+    d.life ? `life ${n(d.life)}` : null,
+    d.energyShield ? `energy shield ${n(d.energyShield)}` : null,
+    d.armour ? `armour ${n(d.armour)} (${pct(d.physicalReduction) ?? '?'} physical reduction)` : null,
+    d.evasion ? `evasion ${n(d.evasion)} (evade ${pct(d.meleeEvadeChance) ?? '?'} of melee hits)` : null,
+    d.deflectChance ? `deflect ${pct(d.deflectChance)}` : null,
+    d.blockChance ? `block ${pct(d.blockChance)}` : null,
+    d.spellBlockChance ? `spell block ${pct(d.spellBlockChance)}` : null,
+    d.lifeRegen ? `life regen ${n(d.lifeRegen, 1)}/s` : null,
+    d.lifeLeech ? `life leech ${n(d.lifeLeech, 1)}/s` : null,
+    d.energyShieldRecharge ? `ES recharge ${n(d.energyShieldRecharge, 1)}/s` : null,
+    d.stunThreshold ? `stun threshold ${n(d.stunThreshold)}` : null
+  ].filter(Boolean)
+  if (defence.length) out.push(`Defences: ${defence.join(', ')}`)
+  const hits = Object.entries(d.maxHits).filter(([, v]) => v !== undefined)
+  if (hits.length) out.push(`Biggest hit survived: ${hits.map(([k, v]) => `${k} ${n(v)}`).join(', ')}`)
+  for (const g of b.skills.filter((x) => x.enabled)) {
+    const gems = g.gems.filter((x) => x.enabled)
+    if (!gems.length) continue
+    const active = gems.filter((x) => !x.support).map((x) => `${x.name} (level ${x.level}${x.quality ? `, ${x.quality}% quality` : ''})`)
+    const sup = gems.filter((x) => x.support).map((x) => x.name)
+    out.push(`Skill group${g.slot ? ` in ${g.slot}` : ''}: ${active.join(', ') || '—'}${sup.length ? `; supports: ${sup.join(', ')}` : ''}`)
+  }
+  if (b.tree.ascendancy.length) out.push(`Ascendancy nodes: ${b.tree.ascendancy.join(', ')}`)
+  if (b.tree.keystones.length) out.push(`Keystones: ${b.tree.keystones.join(', ')}`)
+  if (b.tree.notables.length) out.push(`Notables: ${b.tree.notables.join(', ')}`)
+  if (b.items.length) out.push(`Equipped: ${b.items.map((i) => `${i.slot}: ${i.name}${i.rarity === 'UNIQUE' ? ' (unique)' : ''}`).join('; ')}`)
+  return out.join('\n')
 }

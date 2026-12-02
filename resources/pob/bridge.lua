@@ -886,6 +886,198 @@ function commands.support_options(req)
 	return { skill = mainName, before = before, current = current, candidates = candidates, swaps = swaps }
 end
 
+---------------------------------------------------------------------------
+-- Knowledge for the AI chat: the build in detail, and the game data PoB ships (looked up, never guessed)
+---------------------------------------------------------------------------
+local function num(t, k)
+	local v = t and t[k]
+	if type(v) == "number" and v == v and v ~= math.huge and v ~= -math.huge then return v end
+	return nil
+end
+
+-- Where the main skill's damage comes from, and what protects the character.
+function commands.build_breakdown()
+	requireBuild()
+	local out = build.calcsTab.mainOutput
+	local src = type(out.MainHand) == "table" and out.MainHand or out
+	local types, total = {}, 0
+	for _, t in ipairs({ "Physical", "Fire", "Cold", "Lightning", "Chaos" }) do
+		local v = num(src, t .. "HitAverage")
+		if v and v > 0 then
+			types[#types + 1] = { type = t, average = v }
+			total = total + v
+		end
+	end
+	for _, d in ipairs(types) do d.share = total > 0 and d.average / total or 0 end
+	local offence = {
+		hitDps = num(out, "TotalDPS"), dotDps = num(out, "TotalDot"), combinedDps = num(out, "CombinedDPS"),
+		averageHit = num(src, "AverageHit"), usesPerSecond = num(src, "Speed") or num(out, "Speed"),
+		critChance = num(src, "CritChance"), critMultiplier = num(src, "CritMultiplier"), hitChance = num(src, "HitChance"),
+		projectiles = num(out, "ProjectileCount"), areaRadiusMetres = num(out, "AreaOfEffectRadiusMetres"),
+		bleedDps = num(out, "BleedDPS"), igniteDps = num(out, "IgniteDPS"), poisonDps = num(out, "PoisonDPS"),
+		manaCost = num(out, "ManaCost"), damageTypes = types,
+	}
+	local defence = {
+		life = num(out, "Life"), energyShield = num(out, "EnergyShield"), mana = num(out, "Mana"), ward = num(out, "Ward"),
+		armour = num(out, "Armour"), evasion = num(out, "Evasion"),
+		physicalReduction = num(out, "PhysicalDamageReduction"),
+		meleeEvadeChance = num(out, "MeleeEvadeChance"), projectileEvadeChance = num(out, "ProjectileEvadeChance"),
+		deflectChance = num(out, "DeflectChance"),
+		blockChance = num(out, "EffectiveBlockChance"), spellBlockChance = num(out, "EffectiveSpellBlockChance"),
+		fireResist = num(out, "FireResist"), coldResist = num(out, "ColdResist"),
+		lightningResist = num(out, "LightningResist"), chaosResist = num(out, "ChaosResist"),
+		stunThreshold = num(out, "StunThreshold"), ailmentThreshold = num(out, "AilmentThreshold"),
+		lifeRegen = num(out, "LifeRegenRecovery"), lifeLeech = num(out, "LifeLeechGainRate"),
+		energyShieldRecharge = num(out, "EnergyShieldRecharge"), manaRegen = num(out, "ManaRegenRecovery"),
+		spirit = num(out, "Spirit"), spiritUnreserved = num(out, "SpiritUnreserved"),
+		movementSpeed = num(out, "EffectiveMovementSpeedMod"),
+	}
+	local maxHits = {}
+	for _, t in ipairs({ "Physical", "Fire", "Cold", "Lightning", "Chaos" }) do maxHits[t] = num(out, t .. "MaximumHitTaken") end
+	defence.maxHits = maxHits
+	local keystones, notables, ascendancy = {}, {}, {}
+	for _, node in pairs(build.spec.allocNodes) do
+		if node.ascendancyName and node.type ~= "AscendClassStart" then ascendancy[#ascendancy + 1] = node.dn
+		elseif node.isKeystone then keystones[#keystones + 1] = node.dn
+		elseif node.isNotable then notables[#notables + 1] = node.dn end
+	end
+	table.sort(keystones) table.sort(notables) table.sort(ascendancy)
+	return {
+		info = buildInfo(), items = equippedItems(), offence = offence, defence = defence,
+		tree = { keystones = keystones, notables = notables, ascendancy = ascendancy },
+		skills = commands.skills_detail().groups,
+	}
+end
+
+local function lower(s) return string.lower(tostring(s or "")) end
+
+local skillTypeNames
+local function typeNames(list)
+	if not skillTypeNames then
+		skillTypeNames = {}
+		for name, id in pairs(SkillType or {}) do skillTypeNames[id] = name end
+	end
+	local out = {}
+	for _, id in ipairs(list or {}) do
+		if type(id) == "number" and skillTypeNames[id] then out[#out + 1] = skillTypeNames[id] end
+	end
+	return out
+end
+
+-- A skill or support gem: what it does, its tags, what it can support, and whether it fits the main skill.
+function commands.gem_info(req)
+	local q = lower(req.name)
+	if q == "" then error("give a gem name") end
+	local exact, partial = nil, {}
+	for id, g in pairs(data.gems) do
+		if g.name and not (g.grantedEffect and g.grantedEffect.hidden) then
+			local n = lower(g.name)
+			if n == q then exact = g break end
+			if n:find(q, 1, true) and #partial < 12 then partial[#partial + 1] = g.name end
+		end
+	end
+	if not exact then
+		table.sort(partial)
+		return { found = false, suggestions = partial }
+	end
+	local ge = exact.grantedEffect or {}
+	local fits, used = nil, false
+	if build and build.skillsTab then
+		local group = build.skillsTab.socketGroupList[build.mainSocketGroup]
+		if ge.support and group and group.displaySkillList then
+			fits = false
+			for _, a in ipairs(group.displaySkillList) do
+				if calcLib.canGrantedEffectSupportActiveSkill(ge, a) then fits = true break end
+			end
+		end
+		for _, g in ipairs(build.skillsTab.socketGroupList) do
+			for _, gem in ipairs(g.gemList or {}) do
+				if gem.gemData == exact then used = true end
+			end
+		end
+	end
+	local fam = exact.gemFamily or ge.gemFamily
+	return {
+		found = true,
+		name = exact.name, support = ge.support and true or false, gemType = exact.gemType, tags = exact.tagString,
+		description = ge.description, family = type(fam) == "table" and table.concat(fam, ", ") or fam,
+		tier = exact.Tier, maxLevel = exact.naturalMaxLevel,
+		reqStr = exact.reqStr, reqDex = exact.reqDex, reqInt = exact.reqInt,
+		requiresSkillTypes = typeNames(ge.requireSkillTypes), excludesSkillTypes = typeNames(ge.excludeSkillTypes),
+		fitsMainSkill = fits, usedOnCharacter = used,
+	}
+end
+
+-- Passive nodes whose name or stats contain a text, anywhere on the tree, with the points to reach them.
+function commands.search_passives(req)
+	requireBuild()
+	local q = lower(req.query)
+	if q == "" then error("give a text to search") end
+	local spec = build.spec
+	local found, count = {}, 0
+	for _, node in pairs(spec.nodes) do
+		local t = node.type
+		if t ~= "ClassStart" and t ~= "AscendClassStart" and t ~= "Mastery" and node.modKey ~= nil
+			and (not node.ascendancyName or node.ascendancyName == spec.curAscendClassName) then
+			local text = lower(node.dn) .. "\n" .. lower(table.concat(node.sd or {}, "\n"))
+			if text:find(q, 1, true) then
+				count = count + 1
+				local info = nodeInfo(node)
+				info.allocated = node.alloc and true or false
+				info.ascendancy = node.ascendancyName and true or false
+				if not node.alloc and node.path and #node.path > 0 then
+					info.cost = #node.path
+					info.pathIds = {}
+					for _, p in ipairs(node.path) do info.pathIds[#info.pathIds + 1] = p.id end
+				end
+				found[#found + 1] = info
+			end
+		end
+	end
+	-- Allocated first (what the player has), then the closest.
+	table.sort(found, function(a, b)
+		if a.allocated ~= b.allocated then return a.allocated end
+		return (a.cost or 999) < (b.cost or 999)
+	end)
+	local limit = tonumber(req.limit) or 20
+	local out = {}
+	for i = 1, math.min(limit, #found) do out[i] = found[i] end
+	return { total = count, nodes = out }
+end
+
+-- Unique items whose name or lines contain a text (PoB's unique database), with the text to compare them.
+function commands.search_uniques(req)
+	local q = lower(req.query)
+	if q == "" then error("give a text to search") end
+	local slotType = req.itemType and lower(req.itemType) or nil
+	local found, count = {}, 0
+	for itemType, list in pairs(data.uniques or {}) do
+		if not slotType or lower(itemType):find(slotType, 1, true) then
+			for _, raw in pairs(list) do
+				if lower(raw):find(q, 1, true) then
+					count = count + 1
+					if #found < (tonumber(req.limit) or 8) then
+						local text = "Rarity: Unique\n" .. raw
+						local ok, item = pcall(newItem, text)
+						if ok and item and item.name then
+							local lines = {}
+							for _, l in ipairs(item.explicitModLines or {}) do
+								if l.line and l.line ~= "" then lines[#lines + 1] = l.line end
+							end
+							found[#found + 1] = {
+								name = item.title or item.name, base = item.baseName, itemType = itemType,
+								levelRequirement = item.requirements and item.requirements.level or nil,
+								lines = lines, text = text,
+							}
+						end
+					end
+				end
+			end
+		end
+	end
+	return { total = count, uniques = found }
+end
+
 -- Gain from allocating a single passive node (by node id).
 function commands.compare_node(req)
 	requireBuild()

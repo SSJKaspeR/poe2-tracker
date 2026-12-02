@@ -544,6 +544,64 @@ describe.skipIf(!paths)('TrackerService loot filter', () => {
     expect(svc.aiChatReset().messages).toEqual([])
   })
 
+  it('AI chat knowledge: build details in the context, gems, passives and uniques looked up in the game data', async () => {
+    let system = ''
+    const toolOutputs: string[] = []
+    let round = 0
+    const http = async (_url: string, init: { body?: string }) => {
+      const body = JSON.parse(init.body!) as { messages: { role: string; content: string }[] }
+      system = body.messages[0]!.content
+      const tools = body.messages.filter((m) => m.role === 'tool').map((m) => m.content)
+      const call = (name: string, args: Record<string, unknown>) => ({ function: { name, arguments: args } })
+      let message: Record<string, unknown>
+      round++
+      if (round === 1) {
+        message = {
+          content: '',
+          tool_calls: [
+            call('gem_info', { name: 'Martial Tempo' }),
+            call('gem_info', { name: 'Lightning Penetration' }),
+            call('search_passives', { query: 'lightning damage' }),
+            call('search_uniques', { query: 'movement speed', item_type: 'boots' })
+          ]
+        }
+      } else if (round === 2) {
+        // The farthest reachable node found by the search, and the first unique.
+        const ids = [...tools[2]!.matchAll(/\(#(\d+)\) \[\w+, (\d+) points? away\]/g)].sort((a, b) => Number(b[2]) - Number(a[2]))
+        const unique = /^- (.+?) \(/m.exec(tools[3]!)![1]!
+        message = { content: '', tool_calls: [call('test_passive_change', { add: [`#${ids[0]![1]}`] }), call('test_unique', { name: unique })] }
+      } else {
+        toolOutputs.push(...tools)
+        message = { content: 'FINAL' }
+      }
+      return { status: 200, text: async () => JSON.stringify({ message: { role: 'assistant', ...message } }) }
+    }
+    const svc = await startService(folder(), { http })
+    unwrap(await svc.importBuild(fx('build-guide-treegems.pobcode'), { newBuild: false }))
+    unwrap(await svc.equipItem('Item Class: Bows\nRarity: Normal\nCrude Bow\n--------\nItem Level: 10'))
+    const before = unwrap(await svc.buildSnapshot())!.stats
+    svc.setAi({ provider: 'ollama' })
+    const reply = unwrap(await svc.aiChatSend('What should I improve?')).messages[1]!
+    expect(reply.calls!.every((c) => c.ok)).toBe(true)
+
+    // The starting context explains the build, from PoB.
+    expect(system).toContain('--- Build details (Path of Building) ---')
+    expect(system).toMatch(/Main skill damage by type: .*Lightning 9\d%/)
+    expect(system).toContain('supports: Lightning Penetration, Multishot I')
+    expect(system).toContain('Equipped: Weapon 1: Crude Bow')
+
+    const [fake, real, passives, uniques, passiveTest, uniqueTest] = toolOutputs
+    expect(fake).toMatch(/^No gem named "Martial Tempo"/) // a remembered name that does not exist in PoE 2
+    expect(real).toContain('Lightning Penetration — support gem')
+    expect(real).toContain('Fits the main skill.')
+    expect(real).toContain('Already used on this character.')
+    expect(passives).toMatch(/node\(s\) mention "lightning damage"/)
+    expect(uniques).toMatch(/unique\(s\) found/)
+    expect(passiveTest).toMatch(/^Takes ~\d+ point\(s\)/)
+    expect(uniqueTest).toMatch(/ in Boots \(average rolls\): /)
+    expect(unwrap(await svc.buildSnapshot())!.stats).toEqual(before)
+  })
+
   it("finds the player's filter and lists priced items it hides", async () => {
     const f = folder()
     const filters = join(f.dir, 'Path of Exile 2')

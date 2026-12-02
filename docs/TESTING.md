@@ -214,6 +214,13 @@ bow the skill deals no damage and no support changes anything); e2e (card, clear
   lines, stats for a slot, test an item with given stats (current resistances kept by default), compare a
   pasted item. Each runs in Path of Building and is undone. At most 8 rounds of calculations per question,
   then the AI must answer. One conversation per build version, provider, model and language.
+- Knowledge (so the AI looks things up instead of guessing): the chat starts with the build in detail
+  (`build_breakdown`: damage by type, offence, defence layers, biggest hits, skill groups, keystones, notables,
+  ascendancy, equipped items) and has tools reading PoB's own game data — `gem_info` (effect, tags, supported
+  skill types, fits the main skill, already used), `search_passives` (anywhere on the tree, with the points to
+  reach it; testable by #id), `search_uniques` + `test_unique` (average rolls). These follow PoB updates.
+  Checked on the real engine: a remembered gem name that does not exist in PoE 2 ("Martial Tempo") is reported
+  as unknown.
 - Pitfalls found: two-value stats ("Adds # to # Fire Damage") take the average, like the trade site
   (`tradeLine` in bridge.lua); `scrollIntoView` returns a promise in recent Chromium, so never return it from
   a React effect (the e2e test now fails on any page error).

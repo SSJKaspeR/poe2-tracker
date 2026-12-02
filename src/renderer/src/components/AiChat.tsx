@@ -26,6 +26,14 @@ export function callLabel(t: Translator, c: AiToolCallDTO): string {
       return t('Tested an item for {slot}', { slot: String(a.slot ?? '') })
     case 'compare_item':
       return t('Compared the pasted item')
+    case 'gem_info':
+      return t('Looked up the gem: {name}', { name: String(a.name ?? '') })
+    case 'search_passives':
+      return t('Searched the passive tree: {query}', { query: String(a.query ?? '') })
+    case 'search_uniques':
+      return t('Searched the uniques: {query}', { query: String(a.query ?? '') })
+    case 'test_unique':
+      return t('Tested the unique: {name}', { name: String(a.name ?? '') })
     default:
       return c.name
   }

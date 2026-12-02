@@ -649,4 +649,8 @@ export const FR: Record<string, string> = {
   'Your question': 'Ta question',
   '{n} calculation by Path of Building': '{n} calcul par Path of Building',
   '{n} calculations by Path of Building': '{n} calculs par Path of Building',
+  'Looked up the gem: {name}': 'Gemme consultée : {name}',
+  'Searched the passive tree: {query}': 'Recherche dans l\'arbre : {query}',
+  'Searched the uniques: {query}': 'Recherche d\'uniques : {query}',
+  'Tested the unique: {name}': 'Unique testé : {name}',
 }

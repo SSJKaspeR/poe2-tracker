@@ -278,6 +278,26 @@ export class PobBridge {
     return this.request('trade_preview', { slot, mods, base, keepLines })
   }
 
+  /** The build in detail: where the damage comes from, defences, skills, keystones (for the AI). */
+  buildBreakdown(): Promise<BuildBreakdown> {
+    return this.request('build_breakdown')
+  }
+
+  /** A gem from PoB's data: what it does, tags, what it can support, whether it fits the main skill. */
+  gemInfo(name: string): Promise<GemInfo> {
+    return this.request('gem_info', { name })
+  }
+
+  /** Passive nodes whose name or stats contain a text, with the points to reach them. */
+  searchPassives(query: string, limit = 20): Promise<{ total: number; nodes: PassiveSearchNode[] }> {
+    return this.request('search_passives', { query, limit })
+  }
+
+  /** Uniques of PoB's database whose name or lines contain a text. */
+  searchUniques(query: string, itemType?: string, limit = 8): Promise<{ total: number; uniques: UniqueInfo[] }> {
+    return this.request('search_uniques', { query, itemType, limit })
+  }
+
   compareNode(nodeId: number): Promise<{ node: { id: number; name: string } } & Omit<ItemComparison, 'slot' | 'item'>> {
     return this.request('compare_node', { nodeId })
   }
@@ -405,3 +425,101 @@ export interface SupportOptions {
   swaps: { remove: string; add: string; addId: string; diff: Record<string, { before: number; after: number; delta: number }> }[]
 }
 
+export interface BuildBreakdown {
+  info: { className?: string; ascendancy?: string; level?: number; mainSkill?: string }
+  items: { slot: string; name: string; rarity: string; base?: string }[]
+  offence: BreakdownOffence
+  defence: BreakdownDefence
+  tree: { keystones: string[]; notables: string[]; ascendancy: string[] }
+  skills: { label?: string; slot?: string; enabled: boolean; gems: { name: string; level: number; quality: number; support: boolean; enabled: boolean }[] }[]
+}
+
+export type GemInfo =
+  | { found: false; suggestions: string[] }
+  | {
+      found: true
+      name: string
+      support: boolean
+      gemType?: string
+      tags?: string
+      description?: string
+      family?: string
+      tier?: number
+      maxLevel?: number
+      reqStr?: number
+      reqDex?: number
+      reqInt?: number
+      requiresSkillTypes: string[]
+      excludesSkillTypes: string[]
+      fitsMainSkill?: boolean
+      usedOnCharacter: boolean
+    }
+
+export interface PassiveSearchNode {
+  id: number
+  name: string
+  kind: 'keystone' | 'notable' | 'jewel' | 'small'
+  stats: string[]
+  allocated: boolean
+  ascendancy: boolean
+  cost?: number
+  pathIds?: number[]
+}
+
+export interface UniqueInfo {
+  name: string
+  base?: string
+  itemType: string
+  levelRequirement?: number
+  lines: string[]
+  /** Item text, to compare it with what is equipped. */
+  text: string
+}
+
+
+export interface BreakdownOffence {
+  hitDps?: number
+  dotDps?: number
+  combinedDps?: number
+  averageHit?: number
+  usesPerSecond?: number
+  critChance?: number
+  critMultiplier?: number
+  hitChance?: number
+  projectiles?: number
+  areaRadiusMetres?: number
+  bleedDps?: number
+  igniteDps?: number
+  poisonDps?: number
+  manaCost?: number
+  damageTypes: { type: string; average: number; share: number }[]
+}
+
+export interface BreakdownDefence {
+  life?: number
+  energyShield?: number
+  mana?: number
+  ward?: number
+  armour?: number
+  evasion?: number
+  physicalReduction?: number
+  meleeEvadeChance?: number
+  projectileEvadeChance?: number
+  deflectChance?: number
+  blockChance?: number
+  spellBlockChance?: number
+  fireResist?: number
+  coldResist?: number
+  lightningResist?: number
+  chaosResist?: number
+  stunThreshold?: number
+  ailmentThreshold?: number
+  lifeRegen?: number
+  lifeLeech?: number
+  energyShieldRecharge?: number
+  manaRegen?: number
+  spirit?: number
+  spiritUnreserved?: number
+  movementSpeed?: number
+  maxHits: Record<string, number | undefined>
+}
