@@ -87,6 +87,24 @@ export interface AiStateDTO {
   key: 'saved' | 'session' | null
 }
 
+/** A calculation the AI asked for while chatting. */
+export interface AiToolCallDTO {
+  name: string
+  args: Record<string, unknown>
+  ok: boolean
+}
+
+export interface AiChatMessageDTO {
+  role: 'user' | 'assistant'
+  text: string
+  calls?: AiToolCallDTO[]
+}
+
+export interface AiChatDTO {
+  messages: AiChatMessageDTO[]
+  busy: boolean
+}
+
 export interface AiAnswerDTO {
   answer: string
   provider: AiProviderId
@@ -368,6 +386,11 @@ export interface TrackerApi {
   /** Exactly what would be sent to the AI (nothing is sent). */
   aiPreview(topic: AiTopic): Promise<Result<{ system: string; user: string }>>
   askAi(topic: AiTopic): Promise<Result<AiAnswerDTO>>
+  aiChat(): Promise<AiChatDTO>
+  aiChatSend(message: string): Promise<Result<AiChatDTO>>
+  aiChatReset(): Promise<AiChatDTO>
+  /** A calculation the AI just ran (while a chat answer is coming). */
+  onAiProgress(cb: (call: AiToolCallDTO) => void): () => void
   /** Hotkey pressed but the clipboard held no equipment. */
   onHotkeyMiss(listener: (reason: 'not-item' | 'not-gear') => void): () => void
   onItemCompared(listener: (r: Result<ItemComparisonDTO>) => void): () => void

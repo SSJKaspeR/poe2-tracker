@@ -1,7 +1,9 @@
 import { checkClipboard, DEFAULT_HOTKEY, hotkeyLabel, type ClipboardCheck } from '../core/clipboard/compareHotkey'
 import { DEFAULT_OVERLAY_HOTKEY, overlayHotkeyLabel } from '../shared/hotkeys'
 import { AI_PROVIDERS, AiError, askAi, DEFAULT_AI_MODELS, DEFAULT_OLLAMA_URL, listOllamaModels, type AiProvider, type Http } from '../core/ai/providers'
-import { buildCoachPrompt, comparisonPrompt } from '../core/ai/prompts'
+import { buildCoachPrompt, chatSystem, comparisonPrompt } from '../core/ai/prompts'
+import { ToolChat } from '../core/ai/chat'
+import { buildTools, type BuildCalc } from '../core/ai/buildTools'
 import { existsSync, readFileSync, statSync } from 'node:fs'
 import axios from 'axios'
 import { isLang, langFromLocale, translator, type Lang, type Translator } from '../shared/i18n'
@@ -33,6 +35,7 @@ import { SessionRepository, type SessionSummary } from '../core/sessions/Session
 import type {
   ActiveBuildDTO,
   AiAnswerDTO,
+  AiChatDTO,
   AiTopic,
   AppStatus,
   BuildSnapshotDTO,
@@ -110,6 +113,9 @@ export class TrackerService extends EventEmitter {
   private readonly secrets: Secrets | null
   private readonly http: Http
   private readonly ollamaUrl: string
+  /** Build chat: one conversation per build version, provider, model and language. */
+  private chat: { key: string; chat: ToolChat; messages: AiChatDTO['messages'] } | null = null
+  private chatBusy = false
   /** API keys kept only until the app closes (no secure storage available). */
   private readonly sessionKeys = new Map<AiProvider, string>()
   overlayHotkeyError: string | null = null
@@ -1016,6 +1022,82 @@ export class TrackerService extends EventEmitter {
     } catch (err) {
       this.logFn?.(`AI (${p}, ${model}) failed: ${err instanceof Error ? err.message : String(err)}`)
       return { ok: false, error: this.aiErrorMessage(err) }
+    }
+  }
+
+  // ── Build chat with calculations ──────────────────────────────────────────
+
+  private chatKey(): string | null {
+    const p = this.aiProvider()
+    const v = this.activeVersionId()
+    return p && v !== null ? `${v}|${p}|${this.aiModel(p)}|${this.getLanguage()}` : null
+  }
+
+  aiChat(): AiChatDTO {
+    const key = this.chatKey()
+    return { messages: this.chat && this.chat.key === key ? this.chat.messages : [], busy: this.chatBusy }
+  }
+
+  aiChatReset(): AiChatDTO {
+    this.chat = null
+    return this.aiChat()
+  }
+
+  async aiChatSend(message: string): Promise<Result<AiChatDTO>> {
+    const text = message.trim()
+    if (!text) return { ok: true, value: this.aiChat() }
+    const p = this.aiProvider()
+    if (!p) return { ok: false, error: this.t('AI explanations are off: turn them on in Settings.') }
+    if (!this.pob) return { ok: false, error: this.pobMessage() }
+    if (this.activeVersionId() === null) return { ok: false, error: this.t('Import your build first') }
+    if (this.chatBusy) return { ok: false, error: this.t('The AI is still answering the previous question.') }
+    this.chatBusy = true
+    try {
+      const key = this.chatKey()!
+      if (!this.chat || this.chat.key !== key) {
+        const brief = await this.aiPreview({ kind: 'build' })
+        if (!brief.ok) return brief
+        const snap = await this.buildSnapshot()
+        const slots = snap.ok && snap.value ? (snap.value.items ?? []).map((i) => i.slot) : []
+        const chat = new ToolChat(
+          { provider: p, model: this.aiModel(p), apiKey: this.aiKey(p), ollamaUrl: this.ollamaUrl },
+          chatSystem(this.getLanguage(), brief.value.user, slots),
+          buildTools(this.buildCalc(slots)),
+          this.http
+        )
+        this.chat = { key, chat, messages: [] }
+      }
+      const session = this.chat
+      if (session.chat.length > 80) return { ok: false, error: this.t('This conversation is long: start a new one.') }
+      session.messages = [...session.messages, { role: 'user', text }]
+      try {
+        const reply = await session.chat.send(text, (call) => this.emit('ai-progress', call))
+        session.messages = [...session.messages, { role: 'assistant', text: reply.text, calls: reply.calls }]
+        return { ok: true, value: this.aiChat() }
+      } catch (err) {
+        // The question is dropped, so the player can send it again.
+        session.messages = session.messages.slice(0, -1)
+        this.logFn?.(`AI chat failed: ${err instanceof Error ? err.message : String(err)}`)
+        return { ok: false, error: this.aiErrorMessage(err) }
+      }
+    } finally {
+      this.chatBusy = false
+    }
+  }
+
+  /** Calculations the chat can run, on the active build (each one undone). */
+  private buildCalc(slots: string[]): BuildCalc {
+    const pob = () => this.pob!
+    return {
+      slots: () => slots,
+      treeOptions: () => this.withPob(() => pob().treeOptions()),
+      treeSwap: (add, remove) => this.withPob(() => pob().treeSwap(add, remove)),
+      supportOptions: (tryIds) => this.withPob(() => pob().supportOptions(tryIds)),
+      modImpact: (slot) => this.withPob(() => pob().modImpact(slot)),
+      tradeWeights: (slot) => this.withPob(() => pob().tradeWeights(slot)),
+      tradePreview: (slot, mods, keepLines) => this.withPob(() => pob().tradePreview(slot, mods, undefined, keepLines)),
+      compareItem: (text) => this.withPob(() => pob().compareItem(text)),
+      priceOf: (name) => this.priceBook.get(name)?.value ?? null
     }
   }
 

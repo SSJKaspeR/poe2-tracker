@@ -96,6 +96,7 @@ async function startService(
     ninja?: ReturnType<typeof fakeNinja>
     filterDirs?: string[]
     fetchText?: (url: string) => Promise<string>
+    http?: ConstructorParameters<typeof TrackerService>[0]['http']
   } = {}
 ) {
   if (opts.useLogEnv !== false) process.env.POE2_CLIENT_LOG = f.log
@@ -106,7 +107,8 @@ async function startService(
     pob: { ...paths!, bridgeScript: resolve(ROOT, 'resources', 'pob', 'bridge.lua') },
     pricing: ninja.client,
     filterDirs: opts.filterDirs,
-    fetchText: opts.fetchText
+    fetchText: opts.fetchText,
+    http: opts.http
   })
   services.push(svc)
   await svc.start()
@@ -469,6 +471,79 @@ describe.skipIf(!paths)('TrackerService optimisations (tree & supports)', () => 
 })
 
 describe.skipIf(!paths)('TrackerService loot filter', () => {
+  it('AI chat: the AI asks Path of Building to calculate (tree, supports, items) and nothing changes on the build', async () => {
+    // A fake AI (Ollama format) that plays the tools in order, reading their results like a model would.
+    const toolOutputs: string[] = []
+    let round = 0
+    const http = async (_url: string, init: { body?: string }) => {
+      const body = JSON.parse(init.body!) as { messages: { role: string; content: string }[] }
+      const tools = body.messages.filter((m) => m.role === 'tool').map((m) => m.content)
+      const system = body.messages[0]!.content
+      const slots = /Equipment slots: (.*)\./.exec(system)![1]!.split(', ')
+      // The weapon: its "Adds # to #" stats need two numbers.
+      const slot = slots.find((x) => x === 'Weapon 1') ?? slots[0]!
+      const call = (name: string, args: Record<string, unknown>) => ({ function: { name, arguments: args } })
+      let message: Record<string, unknown>
+      round++
+      if (round === 1) {
+        message = { content: '', tool_calls: [call('passive_options', {}), call('support_options', {}), call('item_lines', { slot })] }
+      } else if (round === 2) {
+        const node = /Best reachable nodes:\n- .+? \((#\d+)\) \[/.exec(tools[0]!)![1]!
+        const cand = /Best supports not used.*:\n- (.+?)[:(,]/.exec(tools[1]!)![1]!.trim()
+        message = {
+          content: '',
+          tool_calls: [
+            call('test_passive_change', { add: [node] }),
+            call('test_support_swap', { remove: 'Lightning Penetration', add: cand }),
+            call('slot_stat_options', { slot })
+          ]
+        }
+      } else if (round === 3) {
+        const stat = /- id (\S+): .* \(typical ([\d.]+)\)/.exec(tools[tools.length - 1]!)!
+        message = { content: '', tool_calls: [call('test_item_stats', { slot, stats: [{ id: stat[1], value: Number(stat[2]) }] })] }
+      } else {
+        toolOutputs.push(...tools)
+        message = { content: 'FINAL: take the passive, keep your supports.' }
+      }
+      return { status: 200, text: async () => JSON.stringify({ message: { role: 'assistant', ...message } }) }
+    }
+    const svc = await startService(folder(), { http })
+    unwrap(await svc.importBuild(fx('build-guide-treegems.pobcode'), { newBuild: false }))
+    unwrap(await svc.equipItem('Item Class: Bows\nRarity: Normal\nCrude Bow\n--------\nItem Level: 10'))
+    const before = unwrap(await svc.buildSnapshot())!.stats
+    svc.setAi({ provider: 'ollama' })
+    const progress: string[] = []
+    svc.on('ai-progress', (c: { name: string }) => progress.push(c.name))
+
+    const chat = unwrap(await svc.aiChatSend('How do I get stronger?'))
+    expect(chat.messages.map((m) => m.role)).toEqual(['user', 'assistant'])
+    const reply = chat.messages[1]!
+    expect(reply.text).toBe('FINAL: take the passive, keep your supports.')
+    expect(reply.calls!.map((c) => c.name)).toEqual([
+      'passive_options',
+      'support_options',
+      'item_lines',
+      'test_passive_change',
+      'test_support_swap',
+      'slot_stat_options',
+      'test_item_stats'
+    ])
+    expect(progress).toHaveLength(7)
+    // Every calculation worked and gave numbers the AI can quote.
+    expect(reply.calls!.every((c) => c.ok)).toBe(true)
+    expect(toolOutputs).toHaveLength(7)
+    for (const out of toolOutputs) expect(out).not.toMatch(/^(Error|Unknown|Not in|Could not)/m)
+    expect(toolOutputs[3]).toMatch(/Takes ~\d point/)
+    expect(toolOutputs[4]).toMatch(/Lightning Penetration → /)
+    expect(toolOutputs[6]).toMatch(/^Item tested: /)
+    // Two-value weapon stats are written as the game does (the value is their average).
+    expect(toolOutputs[6]).toMatch(/Adds \d+ to \d+ /)
+    // Calculations only: the build is exactly as before.
+    expect(unwrap(await svc.buildSnapshot())!.stats).toEqual(before)
+    expect(svc.aiChat()).toEqual({ messages: chat.messages, busy: false })
+    expect(svc.aiChatReset().messages).toEqual([])
+  })
+
   it("finds the player's filter and lists priced items it hides", async () => {
     const f = folder()
     const filters = join(f.dir, 'Path of Exile 2')

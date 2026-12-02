@@ -1,5 +1,5 @@
 import { contextBridge, ipcRenderer, type IpcRendererEvent } from 'electron'
-import type { AppStatus, ItemComparisonDTO, Result, TrackerApi, UpdateStateDTO } from '../shared/ipc'
+import type { AiToolCallDTO, AppStatus, ItemComparisonDTO, Result, TrackerApi, UpdateStateDTO } from '../shared/ipc'
 
 function subscribe<T>(channel: string, listener: (payload: T) => void): () => void {
   const handler = (_e: IpcRendererEvent, payload: T) => listener(payload)
@@ -51,6 +51,10 @@ const api: TrackerApi = {
   ollamaModels: () => ipcRenderer.invoke('ai:ollama-models'),
   aiPreview: (topic) => ipcRenderer.invoke('ai:preview', topic),
   askAi: (topic) => ipcRenderer.invoke('ai:ask', topic),
+  aiChat: () => ipcRenderer.invoke('ai:chat'),
+  aiChatSend: (message) => ipcRenderer.invoke('ai:chat-send', message),
+  aiChatReset: () => ipcRenderer.invoke('ai:chat-reset'),
+  onAiProgress: (listener) => subscribe<AiToolCallDTO>('ai:progress', listener),
   onHotkeyMiss: (listener) => subscribe<'not-item' | 'not-gear'>('hotkey:miss', listener),
   onItemCompared: (listener) => subscribe<Result<ItemComparisonDTO>>('item:compared', listener),
 

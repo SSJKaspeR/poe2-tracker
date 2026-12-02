@@ -549,6 +549,12 @@ end
 -- Trade stat text + value → item mod line ("+# to maximum Life", 90 → "+90 to maximum Life").
 local function tradeLine(tradeId, text, value)
 	local line = text:gsub("%s*%(Local%)", "")
+	-- "Adds # to # Fire Damage": the trade site filters on the average of the two values.
+	if line:find("# to #", 1, true) then
+		local low = math.max(1, math.floor(value * 0.6 + 0.5))
+		local high = math.max(low, math.floor(value * 2 - low + 0.5))
+		return (line:gsub("# to #", low .. " to " .. high, 1))
+	end
 	local positive = value >= 0 and (tradePositive and tradePositive[tradeId] or line:match("^#%%? to ") ~= nil)
 	if line:find("+#", 1, true) then
 		line = line:gsub("+#", (value >= 0 and "+" or "") .. tostring(value), 1)

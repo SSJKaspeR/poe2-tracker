@@ -4,6 +4,7 @@ import { Card } from '../components/Card'
 import { ItemSheets, RuneAdvice, UpgradePriorities } from '../components/GearAdvisor'
 import { Optimisations } from '../components/Optimisations'
 import { AiExplain } from '../components/AiExplain'
+import { AiChat } from '../components/AiChat'
 import { GuideCompare } from '../components/GuideCompare'
 import { TradeUpgrade } from '../components/TradeUpgrade'
 import { formatDuration, formatStat, isImprovement, statHelp, statLabel } from '../format'
@@ -90,6 +91,8 @@ export function BuildPage() {
             <AiExplain topic={{ kind: 'build' }} label={t('Ask the AI coach: what to improve first?')} resetKey={versionId} />
           </div>
         </Card>
+
+        <AiChat />
 
         <UpgradePriorities
           onTrade={(slot) => {

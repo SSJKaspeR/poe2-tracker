@@ -64,6 +64,7 @@ The engine ships inside the app, so engine updates reach players through app rel
 | Display formats | misc | — | ✓ |
 | Tabs, navigation, shortcut from another tab shows a notice | — | — | ✓ |
 | Interface language (English / French), settings panel | i18n, settings | — | ✓ (switch to French and back) |
+| AI build chat: tool loop for Claude / OpenAI / Ollama (calls, results, last round without tools, errors, failed question undone), tools on a fake engine, then 7 tools on the real engine (build unchanged), chat UI | aiChat, aiBuildTools | ✓ (fake AI plays every tool) | ✓ (fake Ollama calls a tool) |
 | AI explanations: providers (Claude Messages, OpenAI Responses, Ollama), errors, what is sent, key encrypted / kept in memory, off by default | ai, settings | — | ✓ (fake local Ollama: off by default, nothing sent before clicking, answer, no local paths sent) |
 | In-game overlay: map info, verdict pop-up (also when hidden, gone after 15 s), never focused, unlock / move / lock, off = no window | settings | — | ✓ |
 | Windows installer, packaged engine | — | Windows CI | Windows CI |
@@ -208,4 +209,12 @@ bow the skill deals no damage and no support changes anything); e2e (card, clear
 - API keys: Electron `safeStorage` (DPAPI on Windows). Without real encryption (Linux plain-text backend) the
   key is kept in memory until the app closes, never written.
 - The e2e test runs a fake Ollama server (`POE2_OLLAMA_URL`); no real AI service is ever called by the tests.
+- Build chat (`src/core/ai/chat.ts`, `buildTools.ts`): the AI gets tools — passive options, test a passive
+  change (nodes by `#id`, several small nodes share a name), support options, test a support swap, item
+  lines, stats for a slot, test an item with given stats (current resistances kept by default), compare a
+  pasted item. Each runs in Path of Building and is undone. At most 8 rounds of calculations per question,
+  then the AI must answer. One conversation per build version, provider, model and language.
+- Pitfalls found: two-value stats ("Adds # to # Fire Damage") take the average, like the trade site
+  (`tradeLine` in bridge.lua); `scrollIntoView` returns a promise in recent Chromium, so never return it from
+  a React effect (the e2e test now fails on any page error).
 

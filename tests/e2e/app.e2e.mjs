@@ -57,7 +57,15 @@ const ollama = createServer((req, res) => {
     res.setHeader('content-type', 'application/json')
     if (req.url === '/api/tags') return res.end(JSON.stringify({ models: [{ name: 'qwen3:4b' }] }))
     if (req.url === '/api/chat') {
-      aiRequests.push(JSON.parse(body))
+      const request = JSON.parse(body)
+      aiRequests.push(request)
+      // Chat with tools: first ask PoB for the passive options, then answer from the result.
+      if (request.tools?.length) {
+        const result = request.messages.find((m) => m.role === 'tool')
+        if (!result) return res.end(JSON.stringify({ message: { content: '', tool_calls: [{ function: { name: 'passive_options', arguments: {} } }] } }))
+        const node = /- (.+?) \(#\d+\)/.exec(result.content)?.[1] ?? 'NOTHING'
+        return res.end(JSON.stringify({ message: { content: `FAKE CHAT ANSWER: take ${node}.` } }))
+      }
       return res.end(JSON.stringify({ message: { content: '<think>…</think>FAKE COACH ANSWER: cap your fire resistance first.' } }))
     }
     res.statusCode = 404
@@ -87,6 +95,8 @@ const mainWindow = async () => {
   return app.firstWindow()
 }
 const win = await mainWindow()
+// A crash of the interface is reported with its error.
+win.on("pageerror", (e) => fail(`page error: ${e.message} ${(e.stack ?? "").split("\n").slice(0, 6).join(" | ")}`))
 await win.setViewportSize({ width: 1440, height: 1000 })
 const fail = (msg) => {
   console.error('FAIL:', msg)
@@ -405,6 +415,20 @@ try {
   const sentText = JSON.stringify(sentToAi?.messages ?? [])
   if (!/Answer in English/.test(sentText) || !/Stats \(Path of Building\)/.test(sentText)) fail(`AI prompt: ${sentText.slice(0, 300)}`)
   if (/Client\.txt|poe2-e2e/.test(sentText)) fail('local paths sent to the AI')
+  // Chat: the AI asks PoB for the passive options, then answers with a real node of the build.
+  const chatCard = win.getByTestId('ai-chat')
+  await chatCard.getByRole('button', { name: 'Which passive points should I take next?' }).click()
+  await chatCard.getByText(/FAKE CHAT ANSWER: take (?!NOTHING)/).waitFor({ timeout: 30_000 })
+  await chatCard.getByRole('button', { name: /1 calculation by Path of Building/ }).click()
+  await chatCard.getByText('• Looked at the passive tree').waitFor({ timeout: 5_000 })
+  await chatCard.getByLabel('Your question').fill('And after that?')
+  await chatCard.getByLabel('Your question').press('Enter')
+  await chatCard.locator('[data-role="user"]').nth(1).waitFor({ timeout: 5_000 })
+  await chatCard.locator('[data-role="assistant"]').nth(1).waitFor({ timeout: 30_000 })
+  await win.screenshot({ path: join(SHOTS, 'screenshot-ai-chat.png') })
+  await win.getByRole('button', { name: 'New conversation' }).click()
+  await chatCard.getByRole('button', { name: 'Which passive points should I take next?' }).waitFor({ timeout: 5_000 })
+
   // Back off (the default) for the rest of the test.
   await win.getByRole('button', { name: 'Settings' }).click()
   await aiSettings.getByLabel('AI explanations (optional)').selectOption('')

@@ -207,6 +207,9 @@ function registerIpc(svc: TrackerService): void {
   ipcMain.handle('ai:ollama-models', () => svc.ollamaModels())
   ipcMain.handle('ai:preview', (_e, topic: AiTopic) => svc.aiPreview(topic))
   ipcMain.handle('ai:ask', (_e, topic: AiTopic) => svc.askAi(topic))
+  ipcMain.handle('ai:chat', () => svc.aiChat())
+  ipcMain.handle('ai:chat-send', (_e, message: string) => svc.aiChatSend(String(message ?? '')))
+  ipcMain.handle('ai:chat-reset', () => svc.aiChatReset())
   ipcMain.handle('overlay:set', (_e, change: { enabled?: boolean; visible?: boolean; locked?: boolean }) => {
     svc.setOverlay(change)
     return svc.status()
@@ -326,6 +329,7 @@ app.whenReady().then(async () => {
   })
   service.on('item-compared', (result) => broadcast('item:compared', result))
   service.on('hotkey-miss', (reason) => broadcast('hotkey:miss', reason))
+  service.on('ai-progress', (call) => mainWindow?.webContents.send('ai:progress', call))
   // Same path as the hotkey, for the end-to-end test (a global shortcut can't be pressed there).
   const svcRef = service
   app.on('compare-hotkey' as never, () => void compareFromClipboard(svcRef))
