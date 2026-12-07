@@ -225,3 +225,9 @@ bow the skill deals no damage and no support changes anything); e2e (card, clear
   (`tradeLine` in bridge.lua); `scrollIntoView` returns a promise in recent Chromium, so never return it from
   a React effect (the e2e test now fails on any page error).
 
+## League start
+
+- The league is checked again on every price refresh (hourly) and poe.ninja's league list is cached 1 h (was
+  24 h): a new league is picked up within the hour, and the old league's prices are dropped. Hardcore, SSF,
+  Standard, Ruthless and "Early Access" leagues are skipped. A league set by hand (setting `league`) wins.
+

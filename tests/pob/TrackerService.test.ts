@@ -30,15 +30,22 @@ Item Level: 80
 
 // ── Fake poe.ninja ──────────────────────────────────────────────────────────
 
-function fakeNinja(opts: { leaguesFail?: () => boolean; cachePath?: string } = {}) {
+function fakeNinja(opts: { leaguesFail?: () => boolean; cachePath?: string; leagues?: () => { id: string; name: string }[] } = {}) {
   const calls: string[] = []
+  const leaguesAsked: string[] = []
   const clock = { now: Date.now() }
   const http = {
-    get: async (url: string, cfg?: { params?: { type?: string } }) => {
+    get: async (url: string, cfg?: { params?: { type?: string; league?: string } }) => {
       calls.push(`${url}?${cfg?.params?.type ?? ''}`)
+      if (cfg?.params?.league) leaguesAsked.push(cfg.params.league)
       if (url.endsWith('/leagues')) {
         if (opts.leaguesFail?.()) throw new Error('offline')
-        return { data: [{ id: 'Test League', name: 'Test League' }, { id: 'Standard', name: 'Standard' }] }
+        return {
+          data: opts.leagues?.() ?? [
+            { id: 'Test League', name: 'Test League' },
+            { id: 'Standard', name: 'Standard' }
+          ]
+        }
       }
       const type = cfg?.params?.type
       if (url.includes('/exchange/') && type === 'Currency') {
@@ -71,7 +78,7 @@ function fakeNinja(opts: { leaguesFail?: () => boolean; cachePath?: string } = {
   })
   // No 1.5 s politeness delay in tests.
   ;(client as unknown as { limiter: { schedule: <T>(f: () => Promise<T>) => Promise<T> } }).limiter = { schedule: (f) => f() }
-  return { client, calls, clock }
+  return { client, calls, clock, leaguesAsked }
 }
 
 // ── Helpers ─────────────────────────────────────────────────────────────────
@@ -393,6 +400,30 @@ describe.skipIf(!paths)('TrackerService (whole app logic, real engine)', () => {
     ninja.clock.now += 11 * 60_000
     await svc.refreshPrices()
     expect(svc.status().league).toBe('Test League')
+  })
+
+  it('prices: switches to the new league at league start, within the hour, skipping Early Access leagues', async () => {
+    let list = [
+      { id: 'Fate of the Vaal', name: 'Fate of the Vaal' },
+      { id: 'Standard', name: 'Standard' }
+    ]
+    const ninja = fakeNinja({ leagues: () => list })
+    const svc = await startService(folder(), { ninja })
+    expect(svc.status().league).toBe('Fate of the Vaal')
+    // Launch day: poe.ninja lists the old league as "Early Access" first, then the new one.
+    list = [
+      { id: 'Fate of the Vaal (Early Access)', name: 'Fate of the Vaal Early Access' },
+      { id: 'Hardcore Conquerors of Wraeclast', name: 'Hardcore Conquerors of Wraeclast' },
+      { id: 'Conquerors of Wraeclast', name: 'Conquerors of Wraeclast' },
+      { id: 'Standard', name: 'Standard' }
+    ]
+    ninja.leaguesAsked.length = 0
+    ninja.clock.now += 61 * 60_000
+    await svc.refreshPrices()
+    expect(svc.status().league).toBe('Conquerors of Wraeclast')
+    // The prices come from the new league.
+    expect(new Set(ninja.leaguesAsked)).toEqual(new Set(['Conquerors of Wraeclast']))
+    expect(svc.status().prices.count).toBeGreaterThan(0)
   })
 })
 

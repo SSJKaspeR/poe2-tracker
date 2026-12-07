@@ -108,7 +108,7 @@ interface CachedFetch<T> {
 /**
  * Polite client for poe.ninja's documented economy API:
  * - one request at a time, at least 1.5 s apart, identifiable User-Agent
- * - local cache (1 h for prices, 24 h for leagues); fresh cache = no request
+ * - local cache (1 h for prices and leagues); fresh cache = no request
  * - conditional requests (If-None-Match / 304) as poe.ninja asks
  * - one request in flight per resource (no duplicates when refreshes overlap)
  * - pauses itself on 429 (honouring Retry-After), 401/403, 5xx and network errors,
@@ -163,9 +163,12 @@ export class PoeNinjaClient {
     })
   }
 
-  /** Leagues known to poe.ninja, current challenge league first. Cached for a day. */
+  /**
+   * Leagues known to poe.ninja, current challenge league first. Cached like prices (1 h), so a
+   * new league (league start) is picked up within the hour, not a day later.
+   */
   leagues(): Promise<{ id: string; name: string }[]> {
-    return this.cached<{ id: string; name: string }[]>({ key: 'leagues', path: '/poe2/api/economy/leagues', ttlMs: 24 * this.ttlMs })
+    return this.cached<{ id: string; name: string }[]>({ key: 'leagues', path: '/poe2/api/economy/leagues', ttlMs: this.ttlMs })
   }
 
   async prices(league: string, type: string): Promise<Price[]> {

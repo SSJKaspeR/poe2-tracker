@@ -1185,8 +1185,11 @@ export class TrackerService extends EventEmitter {
 
   private async doRefreshPrices(): Promise<void> {
     try {
-      // Keep the league only once poe.ninja answered; otherwise retry on the next refresh.
-      if (!this.league) this.league = this.getSetting('league') ?? (await this.pickLeague())
+      // The league is checked again on every refresh: at league start poe.ninja lists the new
+      // league, and the old prices must not stay. Unreachable: keep the one we had.
+      const picked = this.getSetting('league') ?? (await this.pickLeague())
+      const changed = picked !== null && picked !== this.league
+      if (picked) this.league = picked
       const league = this.league ?? 'Standard'
       const book = new PriceBook()
       let failures = 0
@@ -1196,8 +1199,9 @@ export class TrackerService extends EventEmitter {
       ]
       // First load: expose prices as each category arrives (≈ 1.5 s apart) instead of
       // waiting for all of them. Later refreshes swap the whole book at the end.
-      const progressive = this.priceBook.size === 0
+      const progressive = this.priceBook.size === 0 || changed
       if (progressive) this.priceBook = book
+      if (changed) this.emitStatus()
       for (const job of jobs) {
         try {
           for (const p of await job()) book.add(p)
@@ -1414,8 +1418,9 @@ export class TrackerService extends EventEmitter {
   private async pickLeague(): Promise<string | null> {
     try {
       const leagues = await this.pricing.leagues()
-      // poe.ninja lists the current challenge league first.
-      const sc = leagues.find((l) => !/^(HC |Hardcore|SSF|Standard)/i.test(l.name))
+      // poe.ninja lists the current challenge league first. Not Hardcore, SSF, Standard,
+      // Ruthless, nor the Early Access leagues that 1.0 closes to new characters.
+      const sc = leagues.find((l) => !/^(HC |Hardcore|SSF|Standard)|Ruthless|Early Access/i.test(`${l.name} ${l.id}`))
       return sc?.id ?? 'Standard'
     } catch {
       return null
