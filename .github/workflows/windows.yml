@@ -2,13 +2,22 @@ name: Windows build
 
 # Builds the Windows installer and runs every test on a real Windows machine,
 # including the end-to-end test against the installed (packaged) app.
-# Full battery: runs for release tags (v*), by hand (Actions → Windows build → Run workflow)
-# or when the commit message contains [full].
+# Full battery: runs for release tags (v*), for a release published on GitHub, by hand
+# (Actions → Windows build → Run workflow) or when the commit message contains [full].
+# A release can be made either by pushing a v* tag, or on GitHub (Releases → Draft a new release,
+# new tag v<version>): the installer is then attached to that release.
 on:
   push:
     branches: [main]
     tags: ['v*']
+  release:
+    types: [published]
   workflow_dispatch:
+
+# Publishing a release on GitHub also pushes its tag: the second run waits, then re-attaches the same files.
+concurrency:
+  group: windows-${{ github.ref }}
+  cancel-in-progress: false
 
 permissions:
   contents: write # attach the installer to the GitHub Release on v* tags
@@ -99,8 +108,14 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           ls dist
-          gh release create "${GITHUB_REF_NAME}" \
-            --title "PoE2 Tracker ${GITHUB_REF_NAME}" \
-            --notes-file RELEASE_NOTES.md \
-            dist/*.exe dist/*.exe.blockmap dist/latest.yml
+          if gh release view "${GITHUB_REF_NAME}" >/dev/null 2>&1; then
+            # Release made on GitHub: attach the files, use our release notes and title.
+            gh release upload "${GITHUB_REF_NAME}" dist/*.exe dist/*.exe.blockmap dist/latest.yml --clobber
+            gh release edit "${GITHUB_REF_NAME}" --title "PoE2 Tracker ${GITHUB_REF_NAME}" --notes-file RELEASE_NOTES.md
+          else
+            gh release create "${GITHUB_REF_NAME}" \
+              --title "PoE2 Tracker ${GITHUB_REF_NAME}" \
+              --notes-file RELEASE_NOTES.md \
+              dist/*.exe dist/*.exe.blockmap dist/latest.yml
+          fi
 
