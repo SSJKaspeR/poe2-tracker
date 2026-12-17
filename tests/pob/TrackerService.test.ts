@@ -440,7 +440,8 @@ describe.skipIf(!paths)('TrackerService gear advice', () => {
     const prio = unwrap(await svc.upgradePriorities())
     expect(prio.length).toBeGreaterThan(0)
     expect(prio.map((p) => p.score)).toEqual([...prio.map((p) => p.score)].sort((a, b) => b - a))
-    for (const p of prio) for (const l of p.lookFor) expect(l).toMatch(/^[+\d]/)
+    // Item mod lines as the game writes them ("+80 to maximum Life", "Adds 8 to 20 Physical Damage…").
+    for (const p of prio) for (const l of p.lookFor) expect(l).toMatch(/^([+\d]|Adds \d)/)
     const t = Date.now()
     expect(unwrap(await svc.upgradePriorities())).toBe(prio) // same build version: cached
     expect(Date.now() - t).toBeLessThan(50)
@@ -482,11 +483,12 @@ describe.skipIf(!paths)('TrackerService optimisations (tree & supports)', () => 
 
     const sup = o.supports!
     expect(sup.skill).toBe('Lightning Arrow')
-    expect(sup.current.map((c) => c.name)).toEqual(['Lightning Penetration', 'Multishot I'])
-    expect(sup.current[0]!.note).toBeNull()
-    expect(sup.current[1]!.note).toMatch(/single-target/) // more projectiles: PoB's number goes down
+    // PoE 2 1.0 removed Lightning Penetration (merged into Elemental Penetration): PoB drops it from the old build.
+    expect(sup.current.map((c) => c.name)).toEqual(['Multishot I'])
+    expect(sup.current[0]!.note).toMatch(/single-target/) // more projectiles: PoB's number goes down
     expect(sup.candidates.length).toBeGreaterThan(0)
-    expect(sup.candidates.map((c) => c.name)).not.toContain('Lightning Penetration') // one copy per character
+    expect(sup.candidates.map((c) => c.name)).not.toContain('Multishot I') // one copy per character
+    expect(sup.candidates.map((c) => c.name)).not.toContain('Lightning Penetration') // gone in 1.0
     expect(sup.swaps.every((s) => s.remove !== 'Multishot I')).toBe(true)
     expect(sup.candidates.every((c) => Array.isArray(c.costs))).toBe(true)
     // Mana cost of the main skill is now part of the stats (sustain checks).
@@ -525,7 +527,7 @@ describe.skipIf(!paths)('TrackerService loot filter', () => {
           content: '',
           tool_calls: [
             call('test_passive_change', { add: [node] }),
-            call('test_support_swap', { remove: 'Lightning Penetration', add: cand }),
+            call('test_support_swap', { remove: 'Multishot I', add: cand }),
             call('slot_stat_options', { slot })
           ]
         }
@@ -565,7 +567,7 @@ describe.skipIf(!paths)('TrackerService loot filter', () => {
     expect(toolOutputs).toHaveLength(7)
     for (const out of toolOutputs) expect(out).not.toMatch(/^(Error|Unknown|Not in|Could not)/m)
     expect(toolOutputs[3]).toMatch(/Takes ~\d point/)
-    expect(toolOutputs[4]).toMatch(/Lightning Penetration → /)
+    expect(toolOutputs[4]).toMatch(/Multishot I → /)
     expect(toolOutputs[6]).toMatch(/^Item tested: /)
     // Two-value weapon stats are written as the game does (the value is their average).
     expect(toolOutputs[6]).toMatch(/Adds \d+ to \d+ /)
@@ -591,7 +593,7 @@ describe.skipIf(!paths)('TrackerService loot filter', () => {
           content: '',
           tool_calls: [
             call('gem_info', { name: 'Martial Tempo' }),
-            call('gem_info', { name: 'Lightning Penetration' }),
+            call('gem_info', { name: 'Elemental Penetration' }),
             call('search_passives', { query: 'lightning damage' }),
             call('search_uniques', { query: 'movement speed', item_type: 'boots' })
           ]
@@ -618,14 +620,16 @@ describe.skipIf(!paths)('TrackerService loot filter', () => {
     // The starting context explains the build, from PoB.
     expect(system).toContain('--- Build details (Path of Building) ---')
     expect(system).toMatch(/Main skill damage by type: .*Lightning 9\d%/)
-    expect(system).toContain('supports: Lightning Penetration, Multishot I')
+    // A support removed by 1.0 (from this pre-1.0 build) is named and flagged, not shown as an internal id.
+    expect(system).toContain('supports: Lightning Penetration (no longer in the game: replace it), Multishot I')
     expect(system).toContain('Equipped: Weapon 1: Crude Bow')
 
     const [fake, real, passives, uniques, passiveTest, uniqueTest] = toolOutputs
     expect(fake).toMatch(/^No gem named "Martial Tempo"/) // a remembered name that does not exist in PoE 2
-    expect(real).toContain('Lightning Penetration — support gem')
+    // The 1.0 support that replaced Fire, Cold and Lightning Penetration.
+    expect(real).toContain('Elemental Penetration — support gem')
     expect(real).toContain('Fits the main skill.')
-    expect(real).toContain('Already used on this character.')
+    expect(real).toContain('Not used on this character.')
     expect(passives).toMatch(/node\(s\) mention "lightning damage"/)
     expect(uniques).toMatch(/unique\(s\) found/)
     expect(passiveTest).toMatch(/^Takes ~\d+ point\(s\)/)

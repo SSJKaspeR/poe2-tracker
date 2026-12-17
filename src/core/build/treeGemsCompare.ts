@@ -77,6 +77,8 @@ export interface GemDetail {
   quality: number
   support: boolean
   enabled: boolean
+  /** No longer in the game data (removed by a patch, e.g. Lightning Penetration in 1.0). */
+  removed?: boolean
 }
 
 export interface SkillGroup {

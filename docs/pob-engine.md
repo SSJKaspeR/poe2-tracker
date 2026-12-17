@@ -25,7 +25,7 @@ Electron main ──spawn──▶ LuaJIT ─ resources/pob/bridge.lua
 `npm run build:engine` (scripts/build-engine-pack.mjs) builds `build/engine/`, shipped in the installer as
 `resources/engine/`:
 
-- `pob/` — Path of Building at the release pinned in `engine.json` (currently PoE 2 `v0.23.1`), unmodified,
+- `pob/` — Path of Building at the release pinned in `engine.json` (currently PoE 2 `v0.26.0`, with Path of Exile 2 1.0 support), unmodified,
   **without images** (tree art, gem icons: ≈ 340 MB the headless engine never reads). ≈ 48 MB.
 - `bin/luajit(.exe)` — LuaJIT at the commit PoB uses (supports `+=`). On Windows also `lua51.dll`, and
   `zlib1.dll` + MSVC runtime taken from PoB's own Windows runtime.

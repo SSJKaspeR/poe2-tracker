@@ -16,4 +16,4 @@ SmartScreen shows a warning — click "More info" then "Run anyway". Once instal
 - Optional AI explanations (your Claude or OpenAI key, or a free local Ollama model): build coach, a chat about your build that tests ideas with Path of Building, item comparisons; off by default
 - In-game overlay: current map, profit per hour, item verdicts over the game (clicks go through it; game in Windowed or Windowed Fullscreen)
 - Interface in English or French, settings panel (language, automatic updates, comparison shortcut), app icon
-- Calculation engine: Path of Building Community (PoE 2), unmodified, MIT — see THIRD_PARTY_NOTICES.md
+- Calculation engine: Path of Building Community (PoE 2) v0.26.0, with Path of Exile 2 1.0 support (new passive tree, Duelist ascendancies, 1.0 gems), unmodified, MIT — see THIRD_PARTY_NOTICES.md

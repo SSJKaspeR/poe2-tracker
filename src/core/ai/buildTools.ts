@@ -449,7 +449,7 @@ export function breakdownText(b: BuildBreakdown): string {
     const gems = g.gems.filter((x) => x.enabled)
     if (!gems.length) continue
     const active = gems.filter((x) => !x.support).map((x) => `${x.name} (level ${x.level}${x.quality ? `, ${x.quality}% quality` : ''})`)
-    const sup = gems.filter((x) => x.support).map((x) => x.name)
+    const sup = gems.filter((x) => x.support).map((x) => (x.removed ? `${x.name} (no longer in the game: replace it)` : x.name))
     out.push(`Skill group${g.slot ? ` in ${g.slot}` : ''}: ${active.join(', ') || '—'}${sup.length ? `; supports: ${sup.join(', ')}` : ''}`)
   }
   if (b.tree.ascendancy.length) out.push(`Ascendancy nodes: ${b.tree.ascendancy.join(', ')}`)

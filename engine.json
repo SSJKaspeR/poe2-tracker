@@ -1,7 +1,7 @@
 {
   "pob": {
     "repo": "https://github.com/PathOfBuildingCommunity/PathOfBuilding-PoE2",
-    "ref": "v0.23.1"
+    "ref": "v0.26.0"
   },
   "luajit": {
     "repo": "https://github.com/LuaJIT/LuaJIT",

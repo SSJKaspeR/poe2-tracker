@@ -431,7 +431,7 @@ export interface BuildBreakdown {
   offence: BreakdownOffence
   defence: BreakdownDefence
   tree: { keystones: string[]; notables: string[]; ascendancy: string[] }
-  skills: { label?: string; slot?: string; enabled: boolean; gems: { name: string; level: number; quality: number; support: boolean; enabled: boolean }[] }[]
+  skills: SkillGroup[]
 }
 
 export type GemInfo =

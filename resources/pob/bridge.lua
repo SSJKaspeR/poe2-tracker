@@ -435,13 +435,25 @@ function commands.skills_detail()
 			local granted = gem.gemData and gem.gemData.grantedEffect
 				or (gem.skillId and data.skills[gem.skillId])
 			local name = (granted and granted.name) or gem.nameSpec
+			local spec = tostring(gem.nameSpec or "")
+			-- A gem PoB no longer knows (removed from the game, e.g. Lightning Penetration in 1.0)
+			-- keeps its internal id ("SupportLightningPenetrationPlayer"): give it a readable name.
+			-- An internal id looks like "SupportLightningPenetrationPlayer": capitals inside, no space.
+			local raw = tostring(name or spec)
+			local idLike = not raw:find(" ") and raw:match("^%u%l+%u") ~= nil
+			local removed = not gem.gemData and (not granted or not granted.name or idLike)
+			if removed and idLike then
+				name = raw:gsub("^Support", ""):gsub("Player$", ""):gsub("(%l)(%u)", "%1 %2")
+				spec = raw
+			end
 			if name and name ~= "" then
 				gems[#gems + 1] = {
 					name = name,
 					level = gem.level or 0,
 					quality = gem.quality or 0,
-					support = (granted and granted.support) and true or false,
+					support = (not removed and granted and granted.support) and true or (removed and spec:find("^Support") ~= nil),
 					enabled = gem.enabled ~= false,
+					removed = removed or nil,
 				}
 			end
 		end
@@ -470,7 +482,10 @@ local tradeTexts
 local tradePositive
 local function getTradeGenerator()
 	if not tradeGenerator then
-		tradeGenerator = new("TradeQueryGenerator", { itemsTab = build.itemsTab })
+		-- PoB changed its class constructors (new("X", args) → new("X"):X(args)); support both.
+		local queryTab = { itemsTab = build.itemsTab }
+		local ok, gen = pcall(function() return new("TradeQueryGenerator"):TradeQueryGenerator(queryTab) end)
+		tradeGenerator = ok and gen or new("TradeQueryGenerator", queryTab)
 		tradeTexts, tradePositive = {}, {}
 		for _, mods in pairs(tradeGenerator.modData) do
 			for _, entry in pairs(mods) do
@@ -520,8 +535,10 @@ function commands.trade_weights(req)
 		if guard > 100000 then error("trade weight generation did not finish") end
 	end
 	if queryErr then error(queryErr) end
-	local parsed = json.decode(query or "{}") or {}
-	local q = parsed.query or {}
+	-- PoB passes the query as a table now (it used to be a JSON string): accept both.
+	local parsed = type(query) == "table" and query or json.decode(query or "{}") or {}
+	-- Older PoB wrapped it as { query = … }.
+	local q = parsed.query or parsed
 	local category = q.filters and q.filters.type_filters and q.filters.type_filters.filters
 		and q.filters.type_filters.filters.category and q.filters.type_filters.filters.category.option
 	local minWeight = q.stats and q.stats[1] and q.stats[1].value and q.stats[1].value.min

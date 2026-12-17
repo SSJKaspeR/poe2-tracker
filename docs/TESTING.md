@@ -231,3 +231,15 @@ bow the skill deals no damage and no support changes anything); e2e (card, clear
   24 h): a new league is picked up within the hour, and the old league's prices are dropped. Hardcore, SSF,
   Standard, Ruthless and "Early Access" leagues are skipped. A league set by hand (setting `league`) wins.
 
+## Engine updates (lessons from PoB v0.26.0, PoE 2 1.0)
+
+- PoB changed how it creates objects: `new("X"):X(args)` instead of `new("X", args)` (old form now errors).
+  The bridge supports both (`newItem`, the trade generator).
+- PoB's trade generator now hands the query as a table, without the `{ query = … }` wrapper: the bridge
+  accepts both shapes.
+- Gems removed by a patch (Lightning Penetration in 1.0) stay in old builds as an internal id
+  ("SupportLightningPenetrationPlayer"): the bridge gives them a readable name and a `removed` flag, and the
+  AI is told to replace them.
+- Test fixtures are pre-1.0 builds: expectations follow the game data of the pinned engine (Lightning
+  Penetration gone, Elemental Penetration exists). Update them with the engine.
+
