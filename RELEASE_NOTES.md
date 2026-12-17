@@ -6,6 +6,15 @@ Free, open source companion app for Path of Exile 2. Not affiliated with or endo
 SmartScreen shows a warning — click "More info" then "Run anyway". Once installed, the app updates itself
 (footer: "Restart to update").
 
+## New in 0.1.1
+
+- **Passive tree** (Build tab): your tree drawn from Path of Building. Click any node: PoB calculates what taking it
+  (shortest path) or removing it would change. "Show PoB suggestions" highlights the best next points and the
+  points that bring the least. Nodes the AI talks about can be shown on the tree ("Show on the passive tree").
+- **Trade upgrade search**: at most 3 prefixes and 3 suffixes (2 + 2 for jewels), shown with P/S badges and a
+  counter, so searches no longer ask for an impossible item.
+- **Text size** in Settings (90 % to 150 %).
+
 ## What's inside
 
 - Map tracking from Client.txt: time per map, deaths, sessions (rush maps, pinnacle boss, hideout crafting)
