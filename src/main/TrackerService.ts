@@ -8,6 +8,7 @@ import { existsSync, readFileSync, statSync } from 'node:fs'
 import axios from 'axios'
 import { isLang, langFromLocale, translator, type Lang, type Translator } from '../shared/i18n'
 import { itemVerdict, summarizeImpact } from '../shared/impact'
+import { normalizeFontScale, type FontScale } from '../shared/fontScale'
 import { resolveBuildCode, type FetchText } from '../core/pob/buildSource'
 import { computeVerdicts, type VerdictBuild } from '../core/verdicts/verdicts'
 import { formatCurrency } from '../renderer/src/format'
@@ -45,6 +46,8 @@ import type {
   LootFilterDTO,
   RuneAdviceDTO,
   OptimisationsDTO,
+  TreeLayoutDTO,
+  NodeImpactDTO,
   ItemSheetDTO,
   UpgradePriorityDTO,
   VerdictDTO,
@@ -103,6 +106,7 @@ export class TrackerService extends EventEmitter {
   private refreshing: Promise<void> | null = null
   private priorityCache: { versionId: number; lang: Lang; value: UpgradePriorityDTO[] } | null = null
   private optimisationCache: { versionId: number; lang: Lang; value: OptimisationsDTO } | null = null
+  private treeLayoutCache: { versionId: number; lang: Lang; value: TreeLayoutDTO } | null = null
   private stopped = false
   private readonly filterDirs: string[]
   private readonly logFn?: (msg: string) => void
@@ -301,6 +305,7 @@ export class TrackerService extends EventEmitter {
       activePresetId: this.activePresetId(),
       autoApplyPreset: this.getSetting('autoApplyPreset') === '1',
       language: this.getLanguage(),
+      fontScale: this.getFontScale(),
       updateChecks: this.getUpdateChecks(),
       compareHotkey: {
         accelerator: this.getCompareHotkey(),
@@ -542,6 +547,16 @@ export class TrackerService extends EventEmitter {
   getLanguage(): Lang {
     const v = this.getSetting('language')
     return isLang(v) ? v : this.systemLang
+  }
+
+  /** Text size of the interface (percent), kept between restarts. */
+  getFontScale(): FontScale {
+    return normalizeFontScale(this.getSetting('fontScale'))
+  }
+
+  setFontScale(scale: unknown): void {
+    this.setSetting('fontScale', String(normalizeFontScale(scale)))
+    this.emitStatus()
   }
 
   setLanguage(lang: Lang): void {
@@ -811,6 +826,63 @@ export class TrackerService extends EventEmitter {
     )
     if (res.ok && this.activeVersionId() === versionId) this.optimisationCache = { versionId, lang, value: res.value }
     return res
+  }
+
+  /** The passive tree of the build, to draw (cached per build version). */
+  async treeLayout(): Promise<Result<TreeLayoutDTO>> {
+    if (!this.pob) return { ok: false, error: this.pobMessage() }
+    const versionId = this.activeVersionId()
+    if (versionId === null) return { ok: false, error: this.t('Import your build first') }
+    const hit = this.cached(this.treeLayoutCache)
+    if (hit) return { ok: true, value: hit }
+    const lang = this.getLanguage()
+    await this.pobReady
+    const res = await wrap(() => this.withPob(() => this.pob!.treeLayout()))
+    if (!res.ok) return res
+    const list = <T,>(v: T[] | Record<string, never> | undefined): T[] => (Array.isArray(v) ? v : [])
+    const value: TreeLayoutDTO = {
+      points: { used: res.value.points.used, available: res.value.points.available },
+      nodes: res.value.nodes.map((n) => ({
+        id: n.id,
+        x: n.x,
+        y: n.y,
+        name: n.name,
+        kind: n.kind,
+        stats: list(n.stats),
+        alloc: !!n.alloc,
+        asc: !!n.asc,
+        attr: !!n.attr,
+        links: list(n.links)
+      }))
+    }
+    if (this.activeVersionId() === versionId) this.treeLayoutCache = { versionId, lang, value }
+    return { ok: true, value }
+  }
+
+  /** What taking or removing one passive node would change (PoB, path included). */
+  async nodeImpact(id: number): Promise<Result<NodeImpactDTO>> {
+    if (!this.pob) return { ok: false, error: this.pobMessage() }
+    if (!this.activeBuild()) return { ok: false, error: this.t('Import your build first') }
+    await this.pobReady
+    const res = await wrap(() => this.withPob(() => this.pob!.nodeImpact(id)))
+    if (!res.ok) return res
+    const n = res.value
+    const imp = n.diff ? summarizeImpact(n.diff, n.before ?? {}, this.t) : { score: 0, lines: [] }
+    return {
+      ok: true,
+      value: {
+        id: n.id,
+        name: n.name,
+        kind: n.kind,
+        stats: Array.isArray(n.stats) ? n.stats : [],
+        allocated: n.allocated,
+        cost: n.cost ?? 0,
+        pathIds: Array.isArray(n.pathIds) ? n.pathIds : [],
+        impact: imp.lines,
+        score: imp.score,
+        ...(n.error ? { error: n.error } : {})
+      }
+    }
   }
 
   /** Every equipped item, line by line, with what each line brings to the build. */

@@ -63,7 +63,8 @@ const ollama = createServer((req, res) => {
       if (request.tools?.length) {
         const result = request.messages.find((m) => m.role === 'tool')
         if (!result) return res.end(JSON.stringify({ message: { content: '', tool_calls: [{ function: { name: 'passive_options', arguments: {} } }] } }))
-        const node = /- (.+?) \(#\d+\)/.exec(result.content)?.[1] ?? 'NOTHING'
+        const m = /- (.+?) \((#\d+)\)/.exec(result.content)
+        const node = m ? `${m[1]} (${m[2]})` : 'NOTHING'
         return res.end(JSON.stringify({ message: { content: `FAKE CHAT ANSWER: take ${node}.` } }))
       }
       return res.end(JSON.stringify({ message: { content: '<think>…</think>FAKE COACH ANSWER: cap your fire resistance first.' } }))
@@ -263,6 +264,36 @@ try {
   await opt.scrollIntoViewIfNeeded()
   await win.screenshot({ path: join(SHOTS, 'screenshot-optimisations.png') })
 
+  step('Build tab: passive tree — suggestions, click a node, PoB calculates')
+  const treeCard = win.locator('#passive-tree')
+  const canvas = treeCard.getByTestId('passive-tree-canvas')
+  await canvas.waitFor({ timeout: 60_000 })
+  await treeCard.getByText(/\d+ points allocated/).waitFor({ timeout: 5_000 })
+  await treeCard.getByRole('button', { name: 'Show PoB suggestions' }).click()
+  await treeCard.getByText('best next points (PoB)').waitFor({ timeout: 60_000 })
+  // "see on the tree" from the optimisations card selects that node and PoB calculates it.
+  const firstAdd = opt.getByRole('button', { name: 'see on the tree' }).first()
+  const addName = (await firstAdd.locator('xpath=ancestor::li[1]/span[1]').innerText()).trim()
+  await firstAdd.click()
+  const impactBox = treeCard.getByTestId('node-impact')
+  await impactBox.getByText(addName, { exact: true }).waitFor({ timeout: 10_000 })
+  await impactBox.getByText(/Taking it costs \d+ points?/).waitFor({ timeout: 30_000 })
+  await impactBox.getByText(/PoB:|No change to your key numbers/).first().waitFor({ timeout: 5_000 })
+  // Search, zoom, pan and a click on the canvas do not break the page.
+  await treeCard.getByLabel('Search the tree').fill('Life')
+  await treeCard.getByText(/\d+ found/).waitFor({ timeout: 5_000 })
+  await treeCard.getByRole('button', { name: 'Zoom in' }).click()
+  const box = await canvas.boundingBox()
+  await win.mouse.move(box.x + box.width / 2, box.y + box.height / 2)
+  await win.mouse.down()
+  await win.mouse.move(box.x + box.width / 2 + 80, box.y + box.height / 2 + 40, { steps: 5 })
+  await win.mouse.up()
+  await win.mouse.wheel(0, -200)
+  await treeCard.getByRole('button', { name: 'Back to my tree' }).click()
+  await treeCard.scrollIntoViewIfNeeded()
+  await win.screenshot({ path: join(SHOTS, 'screenshot-passive-tree.png') })
+  await treeCard.getByLabel('Search the tree').fill('')
+
   step('Build tab: find an upgrade on trade')
   await app.evaluate(({ shell }) => {
     globalThis.__opened = []
@@ -438,6 +469,13 @@ try {
   await chatCard.locator('[data-role="user"]').nth(1).waitFor({ timeout: 5_000 })
   await chatCard.locator('[data-role="assistant"]').nth(1).waitFor({ timeout: 30_000 })
   await win.screenshot({ path: join(SHOTS, 'screenshot-ai-chat.png') })
+  // The node the AI named shows up on the passive tree, calculated by PoB.
+  const aiNode = /FAKE CHAT ANSWER: take (.+?) \(#\d+\)/.exec(await chatCard.locator('[data-role="assistant"]').first().innerText())?.[1]
+  await chatCard.locator('[data-role="assistant"]').first().getByRole('button', { name: /Show on the passive tree/ }).click()
+  const treeImpact = win.getByTestId('node-impact')
+  await treeImpact.getByText(aiNode, { exact: true }).waitFor({ timeout: 15_000 })
+  await treeImpact.getByText(/Taking it costs/).waitFor({ timeout: 30_000 })
+  await win.getByText('mentioned by the AI').waitFor({ timeout: 5_000 })
   await win.getByRole('button', { name: 'New conversation' }).click()
   await chatCard.getByRole('button', { name: 'Which passive points should I take next?' }).waitFor({ timeout: 5_000 })
 
@@ -506,6 +544,20 @@ try {
   ov = await overlayPage()
   await ov.getByText(/Today:/).waitFor({ timeout: 10_000 })
   await settingsDialog.getByRole('button', { name: 'Close' }).click()
+
+  step('Settings: text size applies to the whole window and is kept')
+  await win.getByRole('button', { name: 'Settings' }).click()
+  const sizeSettings = win.getByRole('dialog', { name: 'Settings' })
+  const rootPx = () => win.evaluate(() => parseFloat(getComputedStyle(document.documentElement).fontSize))
+  if ((await rootPx()) !== 16) fail('text size should start at normal (16px)')
+  await sizeSettings.getByLabel('Text size').selectOption('130')
+  await win.waitForFunction(() => parseFloat(getComputedStyle(document.documentElement).fontSize) === 20.8, null, { timeout: 5_000 })
+  const titleSize = await win.getByRole('heading', { name: 'Settings' }).evaluate((e) => parseFloat(getComputedStyle(e).fontSize))
+  if (titleSize < 17) fail(`headings did not grow with the text size (${titleSize}px)`)
+  await win.screenshot({ path: join(SHOTS, 'screenshot-text-size.png') })
+  await sizeSettings.getByLabel('Text size').selectOption('100')
+  await win.waitForFunction(() => parseFloat(getComputedStyle(document.documentElement).fontSize) === 16, null, { timeout: 5_000 })
+  await sizeSettings.getByRole('button', { name: 'Close' }).click()
 
   step('Settings: switch the interface to French, then back to English')
   await win.getByRole('button', { name: 'Settings' }).click()

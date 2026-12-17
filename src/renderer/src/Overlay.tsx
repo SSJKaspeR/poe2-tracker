@@ -168,7 +168,7 @@ export function Overlay() {
             <span className="truncate text-stone-100">{cmp.item.name}</span>
             <span className="shrink-0">{cmp.slot}</span>
           </div>
-          {cmp.verdict && <p className={`text-[13px] leading-snug ${TONE[cmp.verdict.tone] ?? ''}`}>{cmp.verdict.text}</p>}
+          {cmp.verdict && <p className={`text-[0.8125rem] leading-snug ${TONE[cmp.verdict.tone] ?? ''}`}>{cmp.verdict.text}</p>}
           {cmp.impact && cmp.impact.length > 0 && (
             <ul className="space-y-0.5">
               {cmp.impact.slice(0, 3).map((l) => (

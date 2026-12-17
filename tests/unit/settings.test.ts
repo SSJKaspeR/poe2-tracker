@@ -21,6 +21,21 @@ describe('settings', () => {
     expect(service(join(mkdtempSync(join(tmpdir(), 'poe2-settings-')), 'b.db'), 'fr-FR').status().language).toBe('fr')
   })
 
+  it('text size: normal by default, kept after a restart, odd values fall back to normal', () => {
+    const db = join(mkdtempSync(join(tmpdir(), 'poe2-settings-')), 'a.db')
+    const svc = service(db)
+    expect(svc.status().fontScale).toBe(100)
+    svc.setFontScale(130)
+    expect(svc.status().fontScale).toBe(130)
+    expect(service(db).status().fontScale).toBe(130)
+    for (const bad of [0, 5, 1000, -100, 'huge', null, undefined, 117]) {
+      svc.setFontScale(bad)
+      expect(svc.status().fontScale).toBe(100)
+    }
+    svc.setFontScale('150')
+    expect(service(db).status().fontScale).toBe(150)
+  })
+
   it('overlay: on and shown by default, hide / show, unlock to move, position kept', () => {
     const db = join(mkdtempSync(join(tmpdir(), 'poe2-settings-')), 'a.db')
     const svc = service(db)

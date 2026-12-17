@@ -34,7 +34,7 @@ export function UpdateNotice() {
       {state.status === 'ready' && (
         <button
           type="button"
-          className="rounded bg-ember-500 px-2 py-0.5 text-[11px] font-semibold text-stone-950 hover:bg-ember-400"
+          className="rounded bg-ember-500 px-2 py-0.5 text-[0.6875rem] font-semibold text-stone-950 hover:bg-ember-400"
           onClick={() => void window.tracker.installUpdate()}
         >
           {t('Restart to update')}

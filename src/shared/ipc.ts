@@ -62,6 +62,8 @@ export interface AppStatus {
   autoApplyPreset: boolean
   /** Interface language. */
   language: 'en' | 'fr'
+  /** Text size, in percent of the normal size (90, 100, 115, 130, 150). */
+  fontScale: number
   /** Automatic update checks (installed app). */
   updateChecks: boolean
   /** Hotkey that reads the clipboard once to compare the item copied in game (null = off). */
@@ -374,6 +376,7 @@ export interface TrackerApi {
   /** Completed runs with economy; `sinceDays` null = all time. */
   getRunsDetailed(sinceDays: number | null): Promise<RunDetailDTO[]>
   setLanguage(lang: 'en' | 'fr'): Promise<AppStatus>
+  setFontScale(scale: number): Promise<AppStatus>
   /** Clipboard text, read once on a player click ("Paste & import"). */
   readClipboardOnce(): Promise<string>
   /** Change the compare hotkey (Electron accelerator), null to turn it off. */
@@ -409,6 +412,8 @@ export interface TrackerApi {
   refreshPrices(): Promise<AppStatus>
   /** Passive tree and support gem suggestions (a few seconds the first time per build version). */
   getOptimisations(): Promise<Result<OptimisationsDTO>>
+  getTreeLayout(): Promise<Result<TreeLayoutDTO>>
+  getNodeImpact(id: number): Promise<Result<NodeImpactDTO>>
   /** Equipped items line by line, with what each line brings. */
   getItemSheets(): Promise<Result<ItemSheetDTO[]>>
   /** Best runes for empty sockets, with prices. */
@@ -534,14 +539,47 @@ export interface ItemSheetDTO {
 }
 
 /** Passive tree and support gem suggestions for the active build. */
+export interface TreeNodeDTO {
+  id: number
+  x: number
+  y: number
+  name: string
+  kind: 'keystone' | 'notable' | 'jewel' | 'small' | 'mastery' | 'start'
+  stats: string[]
+  alloc: boolean
+  asc: boolean
+  attr: boolean
+  links: number[]
+}
+
+export interface TreeLayoutDTO {
+  nodes: TreeNodeDTO[]
+  points: { used: number; available: number }
+}
+
+export interface NodeImpactDTO {
+  id: number
+  name: string
+  kind: string
+  stats: string[]
+  allocated: boolean
+  /** Points: taking it (path included), or freed (negative) by removing it. */
+  cost: number
+  /** Nodes taken (path) or removed (with it) by this change. */
+  pathIds: number[]
+  impact: ImpactLine[]
+  score: number
+  error?: 'start' | 'unreachable'
+}
+
 export interface OptimisationsDTO {
   tree: {
     /** Passive points: unspent is null when none (or quest points maybe not all collected yet). */
     points: { used: number; available: number; unspent: number | null }
     /** Best next points, by gain per point spent. */
-    adds: { id: number; name: string; kind: string; stats: string[]; cost: number; via: string[]; score: number; perPoint: number; impact: ImpactLine[] }[]
+    adds: { id: number; name: string; kind: string; stats: string[]; cost: number; via: string[]; pathIds?: number[]; score: number; perPoint: number; impact: ImpactLine[] }[]
     /** Allocated points that bring the least (respec candidates). */
-    removes: { id: number; name: string; kind: string; stats: string[]; cost: number; loss: number; impact: ImpactLine[] }[]
+    removes: { id: number; name: string; kind: string; stats: string[]; cost: number; ids?: number[]; loss: number; impact: ImpactLine[] }[]
     /** Remove + add, calculated together by PoB. */
     swaps: { remove: string; removePoints: number; add: string; addPoints: number; score: number; impact: ImpactLine[] }[]
   }

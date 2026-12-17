@@ -4,6 +4,13 @@ import { HOTKEY_CHOICES, OVERLAY_HOTKEY_CHOICES } from '@shared/hotkeys'
 import { LANGS } from '@shared/i18n'
 import { useT, useTracker } from '../store'
 import { Button } from './Card'
+import { FONT_SCALES, type FontScale } from '@shared/fontScale'
+import type { Translator } from '@shared/i18n'
+
+function fontScaleLabel(t: Translator, s: FontScale): string {
+  const name = { 90: t('Small'), 100: t('Normal'), 115: t('Large'), 130: t('Larger'), 150: t('Largest') }[s]
+  return `${name} (${s}%)`
+}
 
 /** Settings: language, automatic updates, compare shortcut. */
 export function SettingsPanel({ onClose }: { onClose: () => void }) {
@@ -22,7 +29,7 @@ export function SettingsPanel({ onClose }: { onClose: () => void }) {
       <div
         role="dialog"
         aria-label={t('Settings')}
-        className="max-h-[90vh] w-[480px] overflow-y-auto rounded-lg border border-stone-700 bg-stone-900 p-5 shadow-xl"
+        className="max-h-[90vh] w-[30rem] max-w-[92vw] overflow-y-auto rounded-lg border border-stone-700 bg-stone-900 p-5 shadow-xl"
         onClick={(e) => e.stopPropagation()}
       >
         <h2 className="mb-4 text-sm font-semibold uppercase tracking-wide text-stone-300">{t('Settings')}</h2>
@@ -38,6 +45,22 @@ export function SettingsPanel({ onClose }: { onClose: () => void }) {
               {LANGS.map((l) => (
                 <option key={l.id} value={l.id}>
                   {l.label}
+                </option>
+              ))}
+            </select>
+          </label>
+
+          <label className="flex items-center justify-between gap-4">
+            <span className="text-stone-300">{t('Text size')}</span>
+            <select
+              aria-label={t('Text size')}
+              className="rounded-md border border-stone-700 bg-stone-950 px-2 py-1"
+              value={status.fontScale}
+              onChange={(e) => void window.tracker.setFontScale(Number(e.target.value)).then(setStatus)}
+            >
+              {FONT_SCALES.map((s) => (
+                <option key={s} value={s}>
+                  {fontScaleLabel(t, s)}
                 </option>
               ))}
             </select>

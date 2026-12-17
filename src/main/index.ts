@@ -155,6 +155,8 @@ function registerIpc(svc: TrackerService): void {
   ipcMain.handle('gear:runes', () => svc.runeAdvice())
   ipcMain.handle('gear:sheets', () => svc.itemSheets())
   ipcMain.handle('build:optimisations', () => svc.optimisations())
+  ipcMain.handle('tree:layout', () => svc.treeLayout())
+  ipcMain.handle('tree:node-impact', (_e, id: number) => svc.nodeImpact(Number(id)))
   ipcMain.handle('gear:priorities', () =>
     svc.upgradePriorities((done, total) => mainWindow?.webContents.send('gear:progress', { done, total }))
   )
@@ -169,6 +171,10 @@ function registerIpc(svc: TrackerService): void {
     updater?.setEnabled(on)
     svc.emitStatus()
     return on
+  })
+  ipcMain.handle('settings:font-scale', (_e, scale: number) => {
+    svc.setFontScale(scale)
+    return svc.status()
   })
   ipcMain.handle('settings:language', (_e, lang: 'en' | 'fr') => {
     svc.setLanguage(lang === 'fr' ? 'fr' : 'en')

@@ -95,7 +95,14 @@ export function Optimisations() {
                     {a.via.length ? ` (${t('via {nodes}', { nodes: [...new Set(a.via)].slice(-2).join(', ') })})` : ''}
                   </span>
                   <div className="text-xs">
-                    <Effects lines={a.impact} />
+                    <Effects lines={a.impact} />{' '}
+                    <button
+                      type="button"
+                      className="ml-1 text-sky-400 hover:text-sky-300"
+                      onClick={() => useTracker.getState().showOnTree({ ids: [a.id], names: [], source: 'suggestion' })}
+                    >
+                      {t('see on the tree')}
+                    </button>
                   </div>
                 </li>
               ))}
@@ -182,7 +189,7 @@ export function Optimisations() {
                         <li key={c.id} className="flex items-baseline justify-between gap-3">
                           <span>
                             <span className="text-stone-100">{c.name}</span>
-                            {c.lineage && <span className="ml-2 rounded bg-violet-900/60 px-1.5 text-[11px] text-violet-300">{t('Lineage')}</span>}{' '}
+                            {c.lineage && <span className="ml-2 rounded bg-violet-900/60 px-1.5 text-[0.6875rem] text-violet-300">{t('Lineage')}</span>}{' '}
                             <span className="text-xs">
                               <Effects lines={c.impact} max={2} />
                             </span>

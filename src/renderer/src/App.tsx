@@ -33,6 +33,12 @@ export function App() {
     return window.tracker.onStatusChanged(setStatus)
   }, [refresh, setStatus])
 
+  // Text size: every size in the interface is in rem, so the root font size scales it all.
+  const fontScale = status?.fontScale ?? 100
+  useEffect(() => {
+    document.documentElement.style.fontSize = `${fontScale}%`
+  }, [fontScale])
+
   // An item copied in game is compared on the Dashboard. Price checkers (Exiled Exchange 2)
   // copy items too, so we never yank the user away from another tab: a notice offers to go there.
   const [pendingItem, setPendingItem] = useState<string | null>(null)
@@ -122,7 +128,7 @@ export function App() {
           </div>
         </main>
       )}
-      <footer className="flex items-center justify-between gap-4 border-t border-stone-800 px-6 py-2 text-[11px] text-stone-600">
+      <footer className="flex items-center justify-between gap-4 border-t border-stone-800 px-6 py-2 text-[0.6875rem] text-stone-600">
         <span>
           {t(
             'Calculations by the Path of Building Community engine (MIT). Prices from poe.ninja. Not affiliated with or endorsed by Grinding Gear Games.'

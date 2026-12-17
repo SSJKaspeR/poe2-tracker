@@ -140,9 +140,9 @@ export function RuneAdvice() {
                       {o.count > 1 ? `${o.count} × ` : ''}
                       {o.name}
                     </span>
-                    {i === 0 && <span className="ml-2 rounded bg-emerald-900/60 px-1.5 text-[11px] text-emerald-300">{t('Best')}</span>}
+                    {i === 0 && <span className="ml-2 rounded bg-emerald-900/60 px-1.5 text-[0.6875rem] text-emerald-300">{t('Best')}</span>}
                     {o.name === s.bestValue && (
-                      <span className="ml-2 rounded bg-amber-900/50 px-1.5 text-[11px] text-amber-300">{t('Best value')}</span>
+                      <span className="ml-2 rounded bg-amber-900/50 px-1.5 text-[0.6875rem] text-amber-300">{t('Best value')}</span>
                     )}
                     <span className="block text-xs text-stone-500">{o.impact.map((l) => l.text).join(', ')}</span>
                   </span>

@@ -52,7 +52,7 @@ export function AiExplain({ topic, label, resetKey }: { topic: AiTopic; label: s
         </button>
       </div>
       {sent !== null && (
-        <pre className="max-h-64 overflow-auto whitespace-pre-wrap rounded-md border border-stone-800 bg-stone-950 p-2 text-[11px] text-stone-400">
+        <pre className="max-h-64 overflow-auto whitespace-pre-wrap rounded-md border border-stone-800 bg-stone-950 p-2 text-[0.6875rem] text-stone-400">
           {sent}
         </pre>
       )}

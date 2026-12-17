@@ -183,7 +183,7 @@ export function TradeUpgrade({ slot, slots, onSlot }: { slot: string | null; slo
                       {c.tradeId.startsWith('implicit.') && <span className="ml-1 text-xs text-stone-500">{t('(implicit)')}</span>}
                       {c.affix && (
                         <span
-                          className="ml-1 rounded border border-stone-700 px-1 text-[10px] text-stone-400"
+                          className="ml-1 rounded border border-stone-700 px-1 text-[0.625rem] text-stone-400"
                           title={c.affix === 'prefix' ? t('Prefix') : t('Suffix')}
                         >
                           {c.affix === 'prefix' ? t('P') : t('S')}

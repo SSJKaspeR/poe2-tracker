@@ -293,6 +293,16 @@ export class PobBridge {
     return this.request('search_passives', { query, limit })
   }
 
+  /** The passive tree to draw: positions, kinds, stats, links, allocated nodes. */
+  treeLayout(): Promise<TreeLayout> {
+    return this.request('tree_layout')
+  }
+
+  /** What taking (with its path) or removing (with what hangs on it) one node would change. */
+  nodeImpact(id: number): Promise<NodeImpact> {
+    return this.request('node_impact', { node: id })
+  }
+
   /** Uniques of PoB's database whose name or lines contain a text. */
   searchUniques(query: string, itemType?: string, limit = 8): Promise<{ total: number; uniques: UniqueInfo[] }> {
     return this.request('search_uniques', { query, itemType, limit })
@@ -454,6 +464,40 @@ export type GemInfo =
       fitsMainSkill?: boolean
       usedOnCharacter: boolean
     }
+
+export interface TreeLayoutNode {
+  id: number
+  x: number
+  y: number
+  name: string
+  kind: 'keystone' | 'notable' | 'jewel' | 'small' | 'mastery' | 'start'
+  /** Empty lists may arrive as {} from Lua. */
+  stats: string[] | Record<string, never>
+  alloc?: boolean
+  asc?: boolean
+  attr?: boolean
+  links: number[] | Record<string, never>
+}
+
+export interface TreeLayout {
+  nodes: TreeLayoutNode[]
+  points: { used: number; available: number }
+  ascendancy?: string
+}
+
+export interface NodeImpact {
+  id: number
+  name: string
+  kind: string
+  stats: string[] | Record<string, never>
+  allocated: boolean
+  /** Points: positive to take it (path included), negative when removing frees points. */
+  cost?: number
+  pathIds?: number[]
+  diff?: Record<string, StatChange>
+  before?: StatMap
+  error?: 'start' | 'unreachable'
+}
 
 export interface PassiveSearchNode {
   id: number

@@ -158,6 +158,30 @@ Dashboard verdicts once calculated.
 Tests: `tests/unit/optimisations.test.ts`; engine test on a Lightning Arrow build with a bow equipped (without a
 bow the skill deals no damage and no support changes anything); e2e (card, clear message for a build with no gem).
 
+### Passive tree view
+
+| Part | How | Rules |
+|---|---|---|
+| Drawing | bridge `tree_layout`: every node's position (`node.x/y`), kind, stats, links, allocated; other ascendancies left out | cached per build version (≈ 650 KB); canvas with zoom / pan / search |
+| Click a node | bridge `node_impact` (param `node`, never `id`: `id` is the protocol's request id) | not allocated → shortest `node.path` added; allocated → `node.depends` removed; same numbers as Optimisations |
+| AI | `nodesInAnswer`: nodes of `test_passive_change` calls and every `(#id)` of the answer | the chat prompt asks the AI to write ids after node names |
+
+Tests: engine test (layout, links, 15 allocated, best suggestion = same path and score, remove, far keystone
+reachable, build unchanged); unit `treeFocus.test.ts`; e2e (suggestions, "see on the tree", search, zoom, pan,
+AI "Show on the passive tree" → node calculated).
+
+### Text size
+
+Settings → Text size (90, 100, 115, 130, 150 %), kept between restarts, odd values back to 100 %. The root font
+size changes and every size is in rem (no `text-[Npx]`), so the whole main window follows; the overlay keeps its
+size. Tests: unit `settings.test.ts`; e2e (root 16 px → 20.8 px at 130 %, headings grow, back to normal).
+
+### Trade: prefixes and suffixes
+
+`trade_weights` tags each explicit stat `prefix` / `suffix` from PoB's mod data (Item, Jewel, Exclusive,
+Desecrated; majority when a hash is both). Rares 3 + 3, jewels 2 + 2: defaults stay within, a 4th is blocked.
+Engine test: every explicit stat has its type; e2e: counter within limits, freeing a prefix to require Life.
+
 ### Passive points, mana and Spirit
 
 - **Unspent points**: bridge `passive_points`, Path of Building's own counting: available = level − 1 + all quest

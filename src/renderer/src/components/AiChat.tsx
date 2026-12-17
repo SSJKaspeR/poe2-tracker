@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import type { AiChatMessageDTO, AiToolCallDTO } from '@shared/ipc'
 import type { Translator } from '@shared/i18n'
+import { nodesInAnswer } from '@shared/treeFocus'
 import { useT, useTracker } from '../store'
 import { Button, Card } from './Card'
 
@@ -193,6 +194,8 @@ function Message({ m, t }: { m: AiChatMessageDTO; t: Translator }) {
     )
   }
   const calls = m.calls ?? []
+  const nodes = nodesInAnswer(m.text, calls)
+  const hasNodes = nodes.ids.length + nodes.names.length > 0
   return (
     <div className="mr-6 space-y-1" data-role="assistant">
       {calls.length > 0 && (
@@ -213,6 +216,15 @@ function Message({ m, t }: { m: AiChatMessageDTO; t: Translator }) {
       <div className="whitespace-pre-wrap rounded-md border border-sky-900/60 bg-sky-950/20 px-3 py-2 text-sm leading-relaxed text-stone-200">
         {m.text}
       </div>
+      {hasNodes && (
+        <button
+          type="button"
+          className="text-xs text-sky-400 hover:text-sky-300"
+          onClick={() => useTracker.getState().showOnTree({ ...nodes, source: 'ai' })}
+        >
+          {t('Show on the passive tree')} →
+        </button>
+      )}
     </div>
   )
 }

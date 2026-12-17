@@ -508,6 +508,47 @@ describe.skipIf(!paths)('TrackerService optimisations (tree & supports)', () => 
   })
 })
 
+describe.skipIf(!paths)('TrackerService passive tree view', () => {
+  it('draws the tree of the build and calculates taking or removing any node', async () => {
+    const svc = await startService(folder())
+    unwrap(await svc.importBuild(fx('build-guide-treegems.pobcode'), { newBuild: false }))
+    unwrap(await svc.equipItem('Item Class: Bows\nRarity: Normal\nCrude Bow\n--------\nItem Level: 10'))
+    const layout = unwrap(await svc.treeLayout())
+    expect(layout.nodes.length).toBeGreaterThan(1000)
+    const byId = new Map(layout.nodes.map((n) => [n.id, n]))
+    const alloc = layout.nodes.filter((n) => n.alloc && n.kind !== 'start')
+    expect(alloc.length).toBe(15)
+    expect(layout.nodes.filter((n) => n.kind === 'keystone').length).toBeGreaterThan(10)
+    // Links point to drawn nodes; every node has a position and a list of stats.
+    for (const n of layout.nodes) {
+      for (const l of n.links) expect(byId.has(l)).toBe(true)
+      expect(Number.isFinite(n.x) && Number.isFinite(n.y) && Array.isArray(n.stats)).toBe(true)
+    }
+    expect(unwrap(await svc.treeLayout())).toBe(layout) // cached
+
+    // Taking the best suggestion: same path and gain as the optimisations card.
+    const o = unwrap(await svc.optimisations())
+    const best = o.tree.adds[0]!
+    const take = unwrap(await svc.nodeImpact(best.id))
+    expect(take).toMatchObject({ id: best.id, allocated: false, cost: best.cost })
+    expect(take.pathIds).toEqual(best.pathIds)
+    expect(take.pathIds.every((id) => byId.has(id) && !byId.get(id)!.alloc)).toBe(true)
+    expect(take.score).toBeCloseTo(best.score, 5)
+
+    // Removing an allocated node frees it and what hangs on it.
+    const leaf = o.tree.removes[0]!
+    const drop = unwrap(await svc.nodeImpact(leaf.id))
+    expect(drop).toMatchObject({ allocated: true, cost: -leaf.cost })
+    expect(drop.impact.length).toBeGreaterThan(0)
+
+    // A far node is reachable too, with a longer path; the build itself does not change.
+    const far = layout.nodes.filter((n) => n.kind === 'keystone' && !n.asc).sort((a, b) => Math.hypot(b.x, b.y) - Math.hypot(a.x, a.y))[0]!
+    const farImp = unwrap(await svc.nodeImpact(far.id))
+    expect(farImp.cost).toBeGreaterThan(5)
+    expect(unwrap(await svc.treeLayout()).nodes.filter((n) => n.alloc && n.kind !== 'start').length).toBe(15)
+  })
+})
+
 describe.skipIf(!paths)('TrackerService loot filter', () => {
   it('AI chat: the AI asks Path of Building to calculate (tree, supports, items) and nothing changes on the build', async () => {
     // A fake AI (Ollama format) that plays the tools in order, reading their results like a model would.

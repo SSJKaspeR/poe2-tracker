@@ -831,6 +831,86 @@ function commands.tree_options(req)
 	return { before = before, used = used, level = build.characterLevel or 1, points = passivePoints(), adds = adds, removes = removes }
 end
 
+-- The passive tree to draw: every node with its position, kind, stats and links, and
+-- which ones the build has allocated. Other classes' ascendancies are left out.
+function commands.tree_layout()
+	requireBuild()
+	local spec = build.spec
+	local myAsc = spec.curAscendClassName
+	local nodes = {}
+	for id, node in pairs(spec.nodes) do
+		local asc = node.ascendancyName
+		if node.x and node.y and node.type ~= "OnlyImage" and not node.isProxy
+			and not (node.group and node.group.isProxy) and (not asc or asc == myAsc) then
+			local links = {}
+			for _, other in ipairs(node.linked or {}) do
+				local oa = other.ascendancyName
+				if other.id > id and other.x and other.type ~= "OnlyImage" and (not oa or oa == myAsc) and asc == oa then
+					links[#links + 1] = other.id
+				end
+			end
+			local info = nodeInfo(node)
+			nodes[#nodes + 1] = {
+				id = id,
+				x = math.floor(node.x + 0.5),
+				y = math.floor(node.y + 0.5),
+				name = info.name,
+				kind = node.type == "ClassStart" and "start" or node.type == "AscendClassStart" and "start"
+					or (node.isMastery and "mastery") or info.kind,
+				stats = info.stats,
+				alloc = node.alloc and true or nil,
+				asc = asc and true or nil,
+				attr = node.isAttribute and true or nil,
+				links = links,
+			}
+		end
+	end
+	return { nodes = nodes, points = passivePoints(), ascendancy = myAsc }
+end
+
+-- What allocating (with the shortest path) or removing (with the nodes that hang on it) one
+-- node would change, calculated by PoB.
+function commands.node_impact(req)
+	requireBuild()
+	local spec = build.spec
+	local node = spec.nodes[tonumber(req.node)]
+	if not node then error("unknown passive node #" .. tostring(req.node)) end
+	local calcFunc, baseOutput = build.calcsTab:GetMiscCalculator()
+	local before = pickStats(baseOutput)
+	local info = nodeInfo(node)
+	info.allocated = node.alloc and true or false
+	if node.type == "ClassStart" or node.type == "AscendClassStart" then
+		info.error = "start"
+		return info
+	end
+	if node.alloc then
+		local set, ids = {}, {}
+		for _, dep in ipairs(node.depends or { node }) do
+			set[dep] = true
+			set[dep.id] = true
+			ids[#ids + 1] = dep.id
+		end
+		info.cost = -#ids
+		info.pathIds = ids
+		info.diff = diff(before, pickStats(calcFunc({ removeNodes = set })))
+	else
+		if not node.path or #node.path == 0 then
+			info.error = "unreachable"
+			return info
+		end
+		local set, ids = {}, {}
+		for _, p in ipairs(node.path) do
+			set[p] = true
+			ids[#ids + 1] = p.id
+		end
+		info.cost = #ids
+		info.pathIds = ids
+		info.diff = diff(before, pickStats(calcFunc({ addNodes = set })))
+	end
+	info.before = before
+	return info
+end
+
 -- Remove some allocated nodes and add others (by id), as one change: the real result of a respec.
 function commands.tree_swap(req)
 	requireBuild()

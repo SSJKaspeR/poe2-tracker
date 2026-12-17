@@ -134,6 +134,7 @@ export function chatSystem(lang: Lang, brief: string, slots: string[], details: 
     'Look game data up instead of remembering it: gem_info for what a gem does and what it supports, search_passives for passive nodes, search_uniques for unique items. These come from Path of Building\'s game data and are up to date; names you remember may not exist any more.',
     'Before suggesting a change, test it with a tool and give its result (e.g. "+12% damage, -4% effective HP"). If something cannot be tested (clear speed, feel, boss mechanics), say so plainly.',
     'Defence that prevents deaths (resistances at 75%, big hits) matters more than damage unless the player says otherwise.',
+    'When you name a passive node, write its id after it, like "Heavy Buffer (#12345)": the app shows those nodes on the player\'s passive tree.',
     'Nothing is changed for real: tests are calculations only. The player applies changes in game.',
     `Equipment slots: ${slots.join(', ')}.`,
     `Answer in ${LANGUAGE[lang]}. Short and concrete: at most 180 words, short lines or a short list, no tables, no headings. Keep game terms players use as-is (DPS, Spirit, rune, Exalted Orb, map, build).`,

@@ -3,6 +3,7 @@ import type { BuildSnapshotDTO, BuildVersionDTO, GearCheckDTO, StatMap } from '@
 import { Card } from '../components/Card'
 import { ItemSheets, RuneAdvice, UpgradePriorities } from '../components/GearAdvisor'
 import { Optimisations } from '../components/Optimisations'
+import { PassiveTree } from '../components/PassiveTree'
 import { AiExplain } from '../components/AiExplain'
 import { AiChat } from '../components/AiChat'
 import { GuideCompare } from '../components/GuideCompare'
@@ -102,6 +103,8 @@ export function BuildPage() {
         />
 
         <Optimisations />
+
+        <PassiveTree />
 
         <div id="trade-upgrade">
           <TradeUpgrade slot={tradeSlot} slots={(snapshot?.items ?? []).map((i) => i.slot)} onSlot={setTradeSlot} />

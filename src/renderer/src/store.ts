@@ -1,7 +1,19 @@
 import { create } from 'zustand'
 import type { AppStatus, PresetDTO, RunDTO } from '@shared/ipc'
 
+/** Nodes to show on the passive tree (asked by the AI chat or a suggestion). */
+export interface TreeFocus {
+  /** Node ids, and node names when the AI used a name (resolved on the tree). */
+  ids: number[]
+  names: string[]
+  source: 'ai' | 'suggestion'
+  /** Changes on every request, so the same nodes can be shown again. */
+  nonce: number
+}
+
 interface TrackerStore {
+  treeFocus: TreeFocus | null
+  showOnTree: (f: Omit<TreeFocus, 'nonce'>) => void
   status: AppStatus | null
   runs: RunDTO[]
   presets: PresetDTO[]
@@ -11,6 +23,11 @@ interface TrackerStore {
 }
 
 export const useTracker = create<TrackerStore>((set) => ({
+  treeFocus: null,
+  showOnTree: (f) => {
+    set({ treeFocus: { ...f, nonce: Date.now() + Math.random() } })
+    document.getElementById('passive-tree')?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+  },
   status: null,
   runs: [],
   presets: [],
