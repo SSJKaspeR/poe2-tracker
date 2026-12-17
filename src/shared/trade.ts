@@ -24,6 +24,35 @@ export interface TradeStatWeight {
   score: number
   /** Value PoB tested (middle of the roll range for this slot). */
   typical: number
+  /** Prefix or suffix, for explicit stats. Implicits and unknown stats have none. */
+  affix?: 'prefix' | 'suffix'
+}
+
+export type Affix = 'prefix' | 'suffix'
+export type AffixLimits = Record<Affix, number>
+
+/** A rare has 3 prefixes and 3 suffixes; a jewel 2 and 2. */
+export function affixLimits(category?: string): AffixLimits {
+  return category?.startsWith('jewel') ? { prefix: 2, suffix: 2 } : { prefix: 3, suffix: 3 }
+}
+
+const isActive = (c: StatChoice) => c.mode === 'weighted' || c.mode === 'required'
+
+/** Prefixes and suffixes used by the stats the search looks for. */
+export function affixCounts(choices: StatChoice[]): AffixLimits {
+  const n = { prefix: 0, suffix: 0 }
+  for (const c of choices) if (c.affix && isActive(c)) n[c.affix]++
+  return n
+}
+
+/**
+ * Whether stat `i` can be set to "Use" or "Must have": an item cannot have more
+ * than 3 prefixes or 3 suffixes, so a search asking for more finds nothing.
+ */
+export function canActivate(choices: StatChoice[], i: number, limits: AffixLimits = affixLimits()): boolean {
+  const c = choices[i]
+  if (!c || !c.affix || isActive(c)) return true
+  return affixCounts(choices)[c.affix] < limits[c.affix]
 }
 
 export type StatMode = 'weighted' | 'required' | 'excluded' | 'off'
@@ -48,11 +77,19 @@ export interface TradeSearchOptions {
   instantBuyout?: boolean
 }
 
-/** Default selection: the best stats weighted, the rest off. */
-export function defaultChoices(weights: TradeStatWeight[], weightedCount = 8): StatChoice[] {
+/** Default selection: the best stats weighted (within the prefix / suffix limits), the rest off. */
+export function defaultChoices(weights: TradeStatWeight[], weightedCount = 8, limits: AffixLimits = affixLimits()): StatChoice[] {
+  const used = { prefix: 0, suffix: 0 }
+  let picked = 0
   return [...weights]
     .sort((a, b) => b.score - a.score)
-    .map((w, i) => ({ ...w, mode: i < weightedCount ? 'weighted' : 'off' }))
+    .map((w) => {
+      const fits = picked < weightedCount && (!w.affix || used[w.affix] < limits[w.affix])
+      if (!fits) return { ...w, mode: 'off' as const }
+      picked++
+      if (w.affix) used[w.affix]++
+      return { ...w, mode: 'weighted' as const }
+    })
 }
 
 export function buildTradeQuery(choices: StatChoice[], opts: TradeSearchOptions): Record<string, unknown> {

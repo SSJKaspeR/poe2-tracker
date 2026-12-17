@@ -3,6 +3,9 @@ import {
   MAX_STAT_FILTERS,
   TRADE_BASE_URL,
   buildTradeQuery,
+  affixCounts,
+  affixLimits,
+  canActivate,
   defaultChoices,
   previewMods,
   tradeSearchUrl,
@@ -98,5 +101,26 @@ describe('trade search', () => {
       { tradeId: 'explicit.stat_dex', text: '# to Dexterity', value: 19 },
       { tradeId: 'explicit.stat_life', text: '# to maximum Life', value: 111 }
     ])
+  })
+
+  it('a rare has at most 3 prefixes and 3 suffixes: defaults and buttons respect it', () => {
+    const mk = (id: string, affix: 'prefix' | 'suffix' | undefined, score: number) => ({ tradeId: id, text: id, weight: 1, score, typical: 1, affix })
+    const ws = [
+      mk('explicit.p1', 'prefix', 10), mk('explicit.p2', 'prefix', 9), mk('explicit.p3', 'prefix', 8), mk('explicit.p4', 'prefix', 7),
+      mk('explicit.s1', 'suffix', 6), mk('implicit.i1', undefined, 5), mk('explicit.s2', 'suffix', 4)
+    ]
+    const c = defaultChoices(ws)
+    expect(c.find((x) => x.tradeId === 'explicit.p4')!.mode).toBe('off')
+    expect(affixCounts(c)).toEqual({ prefix: 3, suffix: 2 })
+    expect(c.filter((x) => x.mode === 'weighted').length).toBe(6)
+    const p4 = c.findIndex((x) => x.tradeId === 'explicit.p4')
+    expect(canActivate(c, p4)).toBe(false)
+    // Freeing a prefix unblocks it; suffixes and implicits are counted apart.
+    const freed = c.map((x) => (x.tradeId === 'explicit.p1' ? { ...x, mode: 'off' as const } : x))
+    expect(canActivate(freed, p4)).toBe(true)
+    expect(canActivate(c, c.findIndex((x) => x.tradeId === 'implicit.i1'))).toBe(true)
+    // Jewels: 2 + 2.
+    expect(affixLimits('jewel')).toEqual({ prefix: 2, suffix: 2 })
+    expect(affixCounts(defaultChoices(ws, 8, affixLimits('jewel')))).toEqual({ prefix: 2, suffix: 2 })
   })
 })

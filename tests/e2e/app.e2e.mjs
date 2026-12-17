@@ -274,6 +274,15 @@ try {
   const trade = win.locator('section', { hasText: 'Find an upgrade on trade' })
   await trade.getByText('to maximum Life').first().waitFor({ timeout: 30_000 })
   const lifeRow = trade.getByRole('row', { name: /to maximum Life/ }).first()
+  if (await lifeRow.getByRole('radio', { name: 'Must have' }).isDisabled()) {
+    // 3 prefixes already used: free one (another prefix the search uses) to require Life.
+    const otherPrefix = trade
+      .locator('tr', { has: win.locator('span[title="Prefix"]') })
+      .filter({ hasNotText: 'to maximum Life' })
+      .filter({ has: win.locator('[role=radio][aria-checked="true"]', { hasText: /^Use$/ }) })
+      .first()
+    await otherPrefix.getByRole('radio', { name: 'Ignore' }).click()
+  }
   await lifeRow.getByRole('radio', { name: 'Must have' }).click()
   await lifeRow.getByLabel(/Minimum for/).fill('100')
   await trade.getByLabel('Max price').fill('3')
@@ -281,6 +290,9 @@ try {
   // The current item gives +40% fire res: losing it is flagged.
   await trade.getByText(/Fire res would drop to/).waitFor({ timeout: 5_000 })
   await trade.getByRole('button', { name: /Show all \d+ stats/ }).click()
+  // A rare has at most 3 prefixes and 3 suffixes: the counter shows it and blocks a 4th.
+  const counts = (await trade.getByTestId('affix-count').innerText()).match(/Prefixes (\d)\/3[\s\S]*Suffixes (\d)\/3/)
+  if (!counts || Number(counts[1]) > 3 || Number(counts[2]) > 3) throw new Error('affix counter missing or over the limit')
   await trade.getByRole('button', { name: 'Open trade search' }).click()
   await win.waitForTimeout(500)
   const opened = await app.evaluate(() => globalThis.__opened)

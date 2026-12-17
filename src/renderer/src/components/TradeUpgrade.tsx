@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import type { TradePreviewDTO, TradeWeightsDTO } from '@shared/ipc'
-import { defaultChoices, previewMods, tradeSearchUrl, type StatChoice, type StatMode } from '@shared/trade'
+import { affixCounts, affixLimits, canActivate, defaultChoices, previewMods, tradeSearchUrl, type StatChoice, type StatMode } from '@shared/trade'
 import { isImprovement, statLabel } from '../format'
 import { useT, useTracker } from '../store'
 import type { Translator } from '@shared/i18n'
@@ -67,7 +67,7 @@ export function TradeUpgrade({ slot, slots, onSlot }: { slot: string | null; slo
       setLoading(false)
       if (r.ok) {
         setData(r.value)
-        setChoices(defaultChoices(r.value.weights))
+        setChoices(defaultChoices(r.value.weights, 8, affixLimits(r.value.category)))
       } else setError(r.error)
     })
     return () => {
@@ -100,6 +100,8 @@ export function TradeUpgrade({ slot, slots, onSlot }: { slot: string | null; slo
       })
     : null
   const active = choices.filter((c) => c.mode === 'weighted' || c.mode === 'required').length
+  const limits = affixLimits(data?.category)
+  const used = affixCounts(choices)
 
   function update(i: number, patch: Partial<StatChoice>) {
     setChoices((cs) => cs.map((c, j) => (j === i ? { ...c, ...patch } : c)))
@@ -150,6 +152,20 @@ export function TradeUpgrade({ slot, slots, onSlot }: { slot: string | null; slo
 
         {data && (
           <>
+            <div className="mb-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs" data-testid="affix-count">
+              <span className={used.prefix >= limits.prefix ? 'text-amber-400' : 'text-stone-400'}>
+                {t('Prefixes {n}/{max}', { n: used.prefix, max: limits.prefix })}
+              </span>
+              <span className={used.suffix >= limits.suffix ? 'text-amber-400' : 'text-stone-400'}>
+                {t('Suffixes {n}/{max}', { n: used.suffix, max: limits.suffix })}
+              </span>
+              <span className="text-stone-500">
+                {t('An item has at most {p} prefixes and {s} suffixes: a search asking for more finds nothing.', {
+                  p: limits.prefix,
+                  s: limits.suffix
+                })}
+              </span>
+            </div>
             <table className="w-full text-sm">
               <thead className="text-left text-xs text-stone-500">
                 <tr>
@@ -165,6 +181,14 @@ export function TradeUpgrade({ slot, slots, onSlot }: { slot: string | null; slo
                     <td className="py-1 pr-2">
                       {withValue(c.text, c.mode === 'required' && c.min !== undefined ? c.min : c.typical)}
                       {c.tradeId.startsWith('implicit.') && <span className="ml-1 text-xs text-stone-500">{t('(implicit)')}</span>}
+                      {c.affix && (
+                        <span
+                          className="ml-1 rounded border border-stone-700 px-1 text-[10px] text-stone-400"
+                          title={c.affix === 'prefix' ? t('Prefix') : t('Suffix')}
+                        >
+                          {c.affix === 'prefix' ? t('P') : t('S')}
+                        </span>
+                      )}
                     </td>
                     <td className="py-1 pr-2">
                       <div className="h-1.5 w-full rounded bg-stone-800" title={t('PoB score {score}', { score: Math.round(c.score) })}>
@@ -185,13 +209,22 @@ export function TradeUpgrade({ slot, slots, onSlot }: { slot: string | null; slo
                           />
                         )}
                         <div className="flex rounded-md border border-stone-800" role="radiogroup" aria-label={c.text}>
-                          {MODES.map((m) => (
+                          {MODES.map((m) => {
+                            const blocked = (m.id === 'weighted' || m.id === 'required') && !canActivate(choices, i, limits)
+                            return (
                             <button
                               key={m.id}
                               type="button"
                               role="radio"
                               aria-checked={c.mode === m.id}
-                              title={m.title}
+                              disabled={blocked}
+                              title={
+                                blocked
+                                  ? c.affix === 'prefix'
+                                    ? t('Already {n} prefixes: set one to “Ignore” first', { n: limits.prefix })
+                                    : t('Already {n} suffixes: set one to “Ignore” first', { n: limits.suffix })
+                                  : m.title
+                              }
                               className={`px-1.5 py-0.5 text-xs ${
                                 c.mode === m.id
                                   ? m.id === 'excluded'
@@ -199,13 +232,16 @@ export function TradeUpgrade({ slot, slots, onSlot }: { slot: string | null; slo
                                     : m.id === 'required'
                                       ? 'bg-sky-950 text-sky-200'
                                       : 'bg-stone-700 text-stone-100'
-                                  : 'text-stone-500 hover:text-stone-200'
+                                  : blocked
+                                    ? 'cursor-not-allowed text-stone-700'
+                                    : 'text-stone-500 hover:text-stone-200'
                               }`}
                               onClick={() => update(i, { mode: m.id, ...(m.id === 'required' && c.min === undefined ? { min: c.typical } : {}) })}
                             >
                               {m.label}
                             </button>
-                          ))}
+                            )
+                          })}
                         </div>
                       </div>
                     </td>

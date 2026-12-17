@@ -99,6 +99,9 @@ export function rankSlots(previews: SlotPreview[], t: Translator = en): SlotPrio
     .sort((a, b) => b.score - a.score)
 }
 
+/** Prefixes (and suffixes) a rare can have. */
+const MAX_AFFIX = 3
+
 export interface TradeWeight {
   tradeId: string
   text: string
@@ -108,6 +111,8 @@ export interface TradeWeight {
   score: number
   /** Value PoB tested (a good roll). */
   typical: number
+  /** Prefix or suffix (explicit stats only). */
+  affix?: 'prefix' | 'suffix'
 }
 
 /**
@@ -118,6 +123,9 @@ export interface TradeWeight {
 export function goodItemMods(weights: TradeWeight[], max = 6, kept: string[] = []): TradeWeight[] {
   if (max <= 0) return []
   const seen = new Set<string>(kept.map(statFamily))
+  // A rare has at most 3 prefixes and 3 suffixes; kept resistances are suffixes, life / ES prefixes.
+  const used = { prefix: 0, suffix: 0 }
+  for (const k of kept) used[/Resistances?$/i.test(k.trim()) ? 'suffix' : 'prefix']++
   return [...weights]
     .filter((w) => w.score > 0 && w.typical !== 0)
     .sort((a, b) => b.score - a.score)
@@ -125,7 +133,9 @@ export function goodItemMods(weights: TradeWeight[], max = 6, kept: string[] = [
       // Stats already kept from the current item are not added twice.
       const family = statFamily(w.text)
       if (seen.has(family)) return false
+      if (w.affix && used[w.affix] >= MAX_AFFIX) return false
       seen.add(family)
+      if (w.affix) used[w.affix]++
       return true
     })
     .slice(0, max)

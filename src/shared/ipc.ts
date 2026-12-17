@@ -259,7 +259,8 @@ export interface TradeWeightsDTO {
   /** PoB's suggested minimum weighted sum (≈ your current item): results are upgrades. */
   minWeight?: number
   base?: string
-  weights: { tradeId: string; text: string; weight: number; score: number; typical: number }[]
+  /** affix: prefix or suffix for explicit stats (a rare has at most 3 of each). */
+  weights: { tradeId: string; text: string; weight: number; score: number; typical: number; affix?: 'prefix' | 'suffix' }[]
 }
 
 export interface TradePreviewDTO {

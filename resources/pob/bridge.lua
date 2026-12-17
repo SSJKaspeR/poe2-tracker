@@ -480,6 +480,36 @@ local DEFAULT_STAT_WEIGHTS = {
 local tradeGenerator
 local tradeTexts
 local tradePositive
+local tradeAffix
+
+-- Prefix or suffix of each trade stat hash (PoE 2 rares: 3 + 3, jewels 2 + 2).
+-- A hash found on both kinds of mod takes the kind it is most often.
+local function affixByHash()
+	if tradeAffix then return tradeAffix end
+	local counts = {}
+	for _, group in ipairs({ "Item", "Jewel", "Exclusive", "Desecrated" }) do
+		for _, mod in pairs(data.itemMods[group] or {}) do
+			if (mod.type == "Prefix" or mod.type == "Suffix") and mod.tradeHashes then
+				for hash in pairs(mod.tradeHashes) do
+					local key = tostring(hash)
+					counts[key] = counts[key] or { Prefix = 0, Suffix = 0 }
+					counts[key][mod.type] = counts[key][mod.type] + 1
+				end
+			end
+		end
+	end
+	tradeAffix = {}
+	for key, c in pairs(counts) do
+		tradeAffix[key] = c.Prefix >= c.Suffix and "prefix" or "suffix"
+	end
+	return tradeAffix
+end
+
+local function affixOf(tradeId)
+	if not tradeId or not tradeId:find("^explicit%.") then return nil end
+	local hash = tradeId:match("stat_(%d+)")
+	return hash and affixByHash()[hash] or nil
+end
 local function getTradeGenerator()
 	if not tradeGenerator then
 		-- PoB changed its class constructors (new("X", args) → new("X"):X(args)); support both.
@@ -551,6 +581,7 @@ function commands.trade_weights(req)
 			weight = w.weight,
 			score = w.meanStatDiff,
 			typical = typical,
+			affix = affixOf(w.tradeModId),
 		}
 	end
 	local current = slot.selItemId and slot.selItemId ~= 0 and build.itemsTab.items[slot.selItemId]

@@ -136,7 +136,12 @@ const p2 = (n: number) => String(n).padStart(2, '0')
 function line(d: Date, msg: string) {
   return `${d.getFullYear()}/${p2(d.getMonth() + 1)}/${p2(d.getDate())} ${p2(d.getHours())}:${p2(d.getMinutes())}:${p2(d.getSeconds())} 1000 abcdef12 [INFO Client 1] ${msg}\n`
 }
-const T0 = () => new Date(Date.now() - 30 * 60_000)
+// 30 minutes ago, but never before midnight: "today" stats must see these maps whatever the time.
+const T0 = () => {
+  const midnight = new Date()
+  midnight.setHours(0, 0, 0, 0)
+  return new Date(Math.max(Date.now() - 30 * 60_000, midnight.getTime()))
+}
 const at = (t0: Date, min: number) => new Date(t0.getTime() + min * 60_000)
 const gen = (t0: Date, min: number, area: string, seed: number, lvl = 80) =>
   line(at(t0, min), `Generating level ${lvl} area "${area}" with seed ${seed}`)
@@ -683,8 +688,16 @@ describe.skipIf(!paths)('TrackerService trade upgrade search', () => {
     expect(unwrap(await svc.tradeWeights('Body Armour'))).toBe(w) // cached
     expect(performance.now() - t1).toBeLessThan(first)
 
-    const { defaultChoices, previewMods, tradeSearchUrl } = await import('@shared/trade')
+    const { affixCounts, defaultChoices, previewMods, tradeSearchUrl } = await import('@shared/trade')
+    // PoB's mod data says which stats are prefixes and which are suffixes.
+    expect(w.weights.find((x) => /maximum Life$/.test(x.text) && x.tradeId.startsWith('explicit.'))?.affix).toBe('prefix')
+    expect(w.weights.some((x) => x.affix === 'suffix')).toBe(true)
+    // Every explicit stat is a prefix or a suffix, hybrids included ("to Strength and Dexterity").
+    expect(w.weights.filter((x) => x.tradeId.startsWith('explicit.') && !x.affix).map((x) => x.text)).toEqual([])
     const choices = defaultChoices(w.weights)
+    const used = affixCounts(choices)
+    expect(used.prefix).toBeLessThanOrEqual(3)
+    expect(used.suffix).toBeLessThanOrEqual(3)
     const preview = unwrap(await svc.tradePreview('Body Armour', previewMods(choices)))
     expect(preview.lines.length).toBeGreaterThan(0)
     const url = tradeSearchUrl(choices, { league: svc.status().league!, category: w.category, minWeight: w.minWeight })

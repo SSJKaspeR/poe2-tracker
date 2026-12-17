@@ -65,7 +65,7 @@ export interface TradeWeights {
   category?: string
   minWeight?: number
   base?: string
-  weights: { tradeId: string; text: string; weight: number; score: number; typical: number }[]
+  weights: { tradeId: string; text: string; weight: number; score: number; typical: number; affix?: 'prefix' | 'suffix' }[]
 }
 
 export interface ItemComparison {
