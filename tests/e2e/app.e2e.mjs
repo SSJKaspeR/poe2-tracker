@@ -145,7 +145,10 @@ try {
   await win.getByText('Session · Rush maps').waitFor({ timeout: 5_000 })
 
   step('play two maps')
-  const t0 = new Date(Date.now() - 10 * 60_000)
+  // 10 minutes ago, but never before midnight: "Profit today" must see these maps whatever the time.
+  const midnight = new Date()
+  midnight.setHours(0, 0, 0, 0)
+  const t0 = new Date(Math.max(Date.now() - 10 * 60_000, midnight.getTime()))
   const at = (min) => new Date(t0.getTime() + min * 60_000)
   appendFileSync(
     logPath,

@@ -88,7 +88,10 @@ describe.skipIf(!paths)('smoke: the app works end to end', () => {
   })
 
   it('tracks a map from Client.txt', async () => {
-    const t0 = new Date(Date.now() - 20 * 60_000)
+    // 20 minutes ago, but never before midnight ("today" stats are checked).
+    const midnight = new Date()
+    midnight.setHours(0, 0, 0, 0)
+    const t0 = new Date(Math.max(Date.now() - 20 * 60_000, midnight.getTime()))
     const at = (m: number) => new Date(t0.getTime() + m * 60_000)
     appendFileSync(
       log,
