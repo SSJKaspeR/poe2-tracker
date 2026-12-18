@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import type { BuildSnapshotDTO, BuildVersionDTO, GearCheckDTO, StatMap } from '@shared/ipc'
 import { Card } from '../components/Card'
-import { ItemSheets, RuneAdvice, UpgradePriorities } from '../components/GearAdvisor'
+import { GearOverview } from '../components/GearOverview'
 import { Optimisations } from '../components/Optimisations'
 import { PassiveTree } from '../components/PassiveTree'
 import { AiExplain } from '../components/AiExplain'
@@ -87,7 +87,6 @@ export function BuildPage() {
               .join(' · ')}
           </div>
           {snapshot && <Warnings stats={snapshot.stats} />}
-          {gear && <GearSummary gear={gear} />}
           <div className="mt-3">
             <AiExplain topic={{ kind: 'build' }} label={t('Ask the AI coach: what to improve first?')} resetKey={versionId} />
           </div>
@@ -95,12 +94,16 @@ export function BuildPage() {
 
         <AiChat />
 
-        <UpgradePriorities
+        <div id="gear-overview">
+        <GearOverview
+          items={snapshot?.items ?? []}
+          gear={gear}
           onTrade={(slot) => {
             setTradeSlot(slot)
             document.getElementById('trade-upgrade')?.scrollIntoView({ behavior: 'smooth', block: 'start' })
           }}
         />
+        </div>
 
         <Optimisations />
 
@@ -141,46 +144,6 @@ export function BuildPage() {
       </div>
 
       <div className="space-y-4">
-        <Card title={t('Equipment & gear check')}>
-          {snapshot?.items?.length ? (
-            <ul className="space-y-2 text-sm">
-              {snapshot.items.map((it) => {
-                const findings = gear?.find((g) => g.slot === it.slot)?.findings ?? []
-                return (
-                  <li key={it.slot}>
-                    <div className="flex justify-between gap-3">
-                      <span className="shrink-0 text-stone-500">{it.slot}</span>
-                      <span className={`truncate text-right ${RARITY_COLOR[it.rarity] ?? 'text-stone-200'}`} title={it.name}>
-                        {it.name}
-                      </span>
-                    </div>
-                    <button
-                      type="button"
-                      className="text-xs text-ember-400 hover:underline"
-                      aria-label={t('Find an upgrade for {slot}', { slot: it.slot })}
-                      onClick={() => setTradeSlot(it.slot)}
-                    >
-                      {t('Find upgrade on trade →')}
-                    </button>
-                    {findings.length > 0 && (
-                      <ul className="mt-0.5 space-y-0.5 text-xs">
-                        {findings.map((f) => (
-                          <li key={f.kind} className={FINDING_COLOR[f.level]}>
-                            {FINDING_ICON[f.level]} {f.message}
-                          </li>
-                        ))}
-                      </ul>
-                    )}
-                  </li>
-                )
-              })}
-            </ul>
-          ) : (
-            <p className="text-sm text-stone-500">{t('No item in the imported build.')}</p>
-          )}
-        </Card>
-        <RuneAdvice />
-        <ItemSheets />
         <VersionTimeline versions={versions} />
       </div>
     </div>
@@ -261,31 +224,7 @@ function compare(current: number, previous: number | null, lowerIsBetter: boolea
   )
 }
 
-const FINDING_COLOR = { easy: 'text-amber-400', upgrade: 'text-sky-300', info: 'text-stone-500' } as const
-const FINDING_ICON = { easy: '▲', upgrade: '◆', info: '·' } as const
 
-function GearSummary({ gear }: { gear: GearCheckDTO[] }) {
-  const t = useT()
-  const all = gear.flatMap((g) => g.findings)
-  const easy = all.filter((f) => f.level === 'easy').length
-  const upgrades = all.filter((f) => f.level === 'upgrade').length
-  if (easy + upgrades === 0) return <p className="mt-2 text-sm text-emerald-400">✓ {t('Nothing left to finish on your gear.')}</p>
-  return (
-    <p className="mt-2 text-sm text-stone-300">
-      {t('Gear check:')}{' '}
-      {easy > 0 && (
-        <span className="text-amber-400">{easy > 1 ? t('{n} easy wins', { n: easy }) : t('{n} easy win', { n: easy })}</span>
-      )}
-      {easy > 0 && upgrades > 0 && ' · '}
-      {upgrades > 0 && (
-        <span className="text-sky-300">
-          {upgrades > 1 ? t('{n} items worth replacing', { n: upgrades }) : t('{n} item worth replacing', { n: upgrades })}
-        </span>
-      )}
-      <span className="text-stone-500"> — {t('details next to each item.')}</span>
-    </p>
-  )
-}
 
 function Warnings({ stats }: { stats: StatMap }) {
   const t = useT()
@@ -323,9 +262,3 @@ function resTone(key: string, value: number): string {
   return 'text-stone-200'
 }
 
-const RARITY_COLOR: Record<string, string> = {
-  UNIQUE: 'text-orange-300',
-  RARE: 'text-yellow-200',
-  MAGIC: 'text-sky-300',
-  NORMAL: 'text-stone-200'
-}
