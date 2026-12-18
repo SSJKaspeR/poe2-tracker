@@ -65,8 +65,26 @@ export interface TradeWeights {
   category?: string
   minWeight?: number
   base?: string
-  weights: { tradeId: string; text: string; weight: number; score: number; typical: number; affix?: 'prefix' | 'suffix' }[]
+  weights: { tradeId: string; text: string; weight: number; score: number; typical: number; affix?: 'prefix' | 'suffix'; current?: number }[]
+  weaponDps?: { total: number; physical: number; elemental: number }
+  bases?: { list: TradeBaseOption[] | Record<string, never>; best?: string; current?: string; characterLevel: number }
 }
+
+export interface TradeBaseOption {
+  name: string
+  /** Level required to wear the base. */
+  level: number
+  implicit?: string
+  /** Weapons: base physical DPS (before mods), attacks per second, crit chance. */
+  dps?: number
+  aps?: number
+  crit?: number
+  /** Armour pieces: base defences. */
+  armour?: number
+  evasion?: number
+  energyShield?: number
+}
+
 
 export interface ItemComparison {
   slot: string

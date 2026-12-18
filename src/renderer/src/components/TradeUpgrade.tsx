@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import type { TradePreviewDTO, TradeWeightsDTO } from '@shared/ipc'
-import { affixCounts, affixLimits, canActivate, defaultChoices, previewMods, tradeSearchUrl, type StatChoice, type StatMode } from '@shared/trade'
+import { affixCounts, affixLimits, canActivate, currentWeightedSum, defaultChoices, previewMods, tradeSearchUrl, type StatChoice, type StatMode } from '@shared/trade'
+import type { TradeBaseOption } from '@shared/ipc'
 import { isImprovement, statLabel } from '../format'
 import { useT, useTracker } from '../store'
 import type { Translator } from '@shared/i18n'
@@ -49,6 +50,11 @@ export function TradeUpgrade({ slot, slots, onSlot }: { slot: string | null; slo
   const [instant, setInstant] = useState(false)
   const [preview, setPreview] = useState<TradePreviewDTO | null>(null)
   const [showAll, setShowAll] = useState(false)
+  // Base type: '' = any base of the category.
+  const [baseType, setBaseType] = useState('')
+  const [dpsOn, setDpsOn] = useState(true)
+  const [dpsKind, setDpsKind] = useState<'dps' | 'pdps' | 'edps'>('dps')
+  const [dpsMin, setDpsMin] = useState('')
   // Each click is a search on the trade site with the player's account: no accidental double clicks.
   const [cooldown, setCooldown] = useState(false)
   const cardRef = useRef<HTMLDivElement>(null)
@@ -68,6 +74,10 @@ export function TradeUpgrade({ slot, slots, onSlot }: { slot: string | null; slo
       if (r.ok) {
         setData(r.value)
         setChoices(defaultChoices(r.value.weights, 8, affixLimits(r.value.category)))
+        // The best base the character can wear, else the one equipped.
+        setBaseType(r.value.bases?.best ?? r.value.bases?.current ?? '')
+        setDpsKind('dps')
+        setDpsMin(r.value.weaponDps ? String(Math.floor(r.value.weaponDps.total)) : '')
       } else setError(r.error)
     })
     return () => {
@@ -94,9 +104,12 @@ export function TradeUpgrade({ slot, slots, onSlot }: { slot: string | null; slo
     ? tradeSearchUrl(choices, {
         league,
         category: data.category,
-        minWeight: onlyUpgrades ? data.minWeight : null,
+        // The current item's weighted sum over the stats kept: results score more on them.
+        minWeight: onlyUpgrades ? currentWeightedSum(choices) : null,
         maxPrice: price > 0 ? { amount: price, currency } : null,
-        instantBuyout: instant
+        instantBuyout: instant,
+        baseType: baseType || null,
+        minWeaponDps: data.weaponDps && dpsOn && Number(dpsMin) > 0 ? { kind: dpsKind, min: Number(dpsMin) } : null
       })
     : null
   const active = choices.filter((c) => c.mode === 'weighted' || c.mode === 'required').length
@@ -152,6 +165,9 @@ export function TradeUpgrade({ slot, slots, onSlot }: { slot: string | null; slo
 
         {data && (
           <>
+            {data.bases && data.bases.list.length > 0 && (
+              <BaseChooser t={t} bases={data.bases} value={baseType} onChange={setBaseType} />
+            )}
             <div className="mb-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs" data-testid="affix-count">
               <span className={used.prefix >= limits.prefix ? 'text-amber-400' : 'text-stone-400'}>
                 {t('Prefixes {n}/{max}', { n: used.prefix, max: limits.prefix })}
@@ -257,10 +273,47 @@ export function TradeUpgrade({ slot, slots, onSlot }: { slot: string | null; slo
             )}
 
             <div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-2 text-sm text-stone-400">
-              <label className="flex items-center gap-1.5" title={t("PoB's minimum score, close to your current item")}>
+              <label
+                className="flex items-center gap-1.5"
+                title={t('Your current item scores {n} on the stats you keep: results must score more.', { n: Math.round(currentWeightedSum(choices)) })}
+              >
                 <input type="checkbox" className="accent-amber-500" checked={onlyUpgrades} onChange={(e) => setOnlyUpgrades(e.target.checked)} />
                 {t('Only upgrades over my item')}
+                {onlyUpgrades && <span className="text-xs text-stone-500">({t('score > {n}', { n: Math.round(currentWeightedSum(choices)) })})</span>}
               </label>
+              {data.weaponDps && (
+                <span className="flex items-center gap-1.5" data-testid="weapon-dps">
+                  <input
+                    type="checkbox"
+                    aria-label={t('Minimum weapon DPS')}
+                    className="accent-amber-500"
+                    checked={dpsOn}
+                    onChange={(e) => setDpsOn(e.target.checked)}
+                  />
+                  <select
+                    aria-label={t('Weapon DPS kind')}
+                    className="rounded border border-stone-700 bg-stone-950 px-1 outline-none"
+                    value={dpsKind}
+                    onChange={(e) => {
+                      const k = e.target.value as 'dps' | 'pdps' | 'edps'
+                      setDpsKind(k)
+                      const w = data.weaponDps!
+                      setDpsMin(String(Math.floor(k === 'pdps' ? w.physical : k === 'edps' ? w.elemental : w.total)))
+                    }}
+                  >
+                    <option value="dps">{t('Weapon DPS ≥')}</option>
+                    <option value="pdps">{t('Physical DPS ≥')}</option>
+                    <option value="edps">{t('Elemental DPS ≥')}</option>
+                  </select>
+                  <input
+                    aria-label={t('Minimum weapon DPS value')}
+                    className="w-16 rounded border border-stone-700 bg-stone-950 px-1 text-right tabular-nums outline-none"
+                    value={dpsMin}
+                    onChange={(e) => setDpsMin(e.target.value)}
+                  />
+                  <span className="text-xs text-stone-500">{t('(yours: {n})', { n: Math.floor(data.weaponDps.total) })}</span>
+                </span>
+              )}
               <label className="flex items-center gap-1.5">
                 <input type="checkbox" className="accent-amber-500" checked={instant} onChange={(e) => setInstant(e.target.checked)} />
                 {t('Instant buyout only')}
@@ -329,6 +382,11 @@ export function TradeUpgrade({ slot, slots, onSlot }: { slot: string | null; slo
                 {t('opens pathofexile.com in your browser')}
               </span>
             </div>
+            <p className="mt-2 text-xs text-stone-500" data-testid="trade-estimate">
+              {t(
+                'Results are ranked by an estimate: PoB values each stat on its own and the trade site adds them up (stats that multiply each other, capped resistances and the base itself are not in it). To be sure, copy an item you like and paste it into “Compare an item”: PoB calculates it fully.'
+              )}
+            </p>
           </>
         )}
       </Card>
@@ -342,4 +400,53 @@ function formatDelta(key: string, before: number, delta: number): string {
   if (key === 'EffectiveMovementSpeedMod') return `${sign}${Math.round(delta * 100)}%`
   if (before > 0 && (key === 'CombinedDPS' || key === 'TotalEHP')) return `${sign}${Math.round((delta / before) * 100)}%`
   return `${sign}${Math.round(delta)}`
+}
+
+/** Base types of the slot's kind: the best one for the character's level is proposed; any can be picked. */
+function BaseChooser({
+  t,
+  bases,
+  value,
+  onChange
+}: {
+  t: Translator
+  bases: { list: TradeBaseOption[]; best?: string; current?: string; characterLevel: number }
+  value: string
+  onChange: (v: string) => void
+}) {
+  const describe = (b: TradeBaseOption) => {
+    const parts: string[] = [t('lvl {n}', { n: b.level })]
+    if (b.dps) parts.push(t('{n} base DPS', { n: Math.round(b.dps) }))
+    if (b.crit) parts.push(t('{n}% crit', { n: b.crit }))
+    if (b.armour) parts.push(t('{n} armour', { n: b.armour }))
+    if (b.evasion) parts.push(t('{n} evasion', { n: b.evasion }))
+    if (b.energyShield) parts.push(t('{n} ES', { n: b.energyShield }))
+    if (b.implicit) parts.push(b.implicit)
+    return `${b.name} — ${parts.join(' · ')}`
+  }
+  const tooHigh = (b: TradeBaseOption) => b.level > bases.characterLevel
+  return (
+    <div className="mb-2 flex flex-wrap items-center gap-2 text-sm" data-testid="trade-base">
+      <span className="text-stone-500">{t('Base')}</span>
+      <select
+        aria-label={t('Base type')}
+        className="max-w-[28rem] rounded-md border border-stone-800 bg-stone-950 px-2 py-1 outline-none focus:border-ember-500"
+        value={value}
+        onChange={(e) => onChange(e.target.value)}
+      >
+        <option value="">{t('Any base')}</option>
+        {[...bases.list].reverse().map((b) => (
+          <option key={b.name} value={b.name}>
+            {describe(b)}
+            {b.name === bases.best ? ` ★ ${t('best for your level')}` : ''}
+            {b.name === bases.current ? ` (${t('yours')})` : ''}
+            {tooHigh(b) ? ` — ${t('needs level {n}', { n: b.level })}` : ''}
+          </option>
+        ))}
+      </select>
+      {bases.best && bases.best !== bases.current && (
+        <span className="text-xs text-emerald-400">{t('Better base for your level: {base}', { base: bases.best })}</span>
+      )}
+    </div>
+  )
 }

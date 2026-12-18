@@ -297,9 +297,71 @@ function commands.equip_item(req)
 	return { slot = slotName, info = buildInfo(), stats = pickStats(build.calcsTab.mainOutput), items = equippedItems() }
 end
 
+-- Value of a trade stat on an item ("+# to maximum Life" on "+90 to maximum Life" → 90;
+-- "Adds # to # Fire Damage" → average of the two, as the trade site does). nil if absent.
+local function currentTradeValue(item, tradeId, text)
+	local kind = tradeId:match("^(%a+)%.")
+	local lists = kind == "implicit" and { item.implicitModLines } or kind == "explicit" and { item.explicitModLines } or nil
+	if not lists or not text then return nil end
+	local t = text:gsub("%s*%(Local%)", "")
+	local pat = "^" .. t:gsub("([%^%$%(%)%%%.%[%]%*%-%?])", "%%%1"):gsub("%%%+#", "#"):gsub("#", "([%%+%%-]?[%%d%%.]+)") .. "$"
+	local total
+	for _, list in ipairs(lists) do
+		for _, ml in ipairs(list or {}) do
+			local line = (ml.line or ""):gsub("^%b{}", ""):gsub("%s+$", "")
+			local caps = { line:match(pat) }
+			if #caps > 0 then
+				local sum = 0
+				for _, c in ipairs(caps) do sum = sum + (tonumber(c) or 0) end
+				total = (total or 0) + sum / #caps
+			end
+		end
+	end
+	return total
+end
+
+-- Ordinary bases of the same kind as an item (same type and defences), with what the base
+-- itself brings, the one PoB would pick for the character's level, and the current one.
+local function baseChoices(item, charLevel)
+	if not item.base or not data.itemBases then return nil end
+	local list = {}
+	for name, base in pairs(data.itemBases) do
+		local tags = base.tags or {}
+		if base.type == item.base.type and base.subType == item.base.subType
+			and not base.hidden and not tags.not_for_sale and not tags.runeforged then
+			local w, a = base.weapon, base.armour
+			list[#list + 1] = {
+				-- PoB keys bases by their game path: the trade site wants the name.
+				name = base.name or name,
+				level = base.req and base.req.level or 0,
+				implicit = base.implicit,
+				dps = w and ((w.PhysicalMin or 0) + (w.PhysicalMax or 0)) / 2 * (w.AttackRateBase or 1) or nil,
+				aps = w and w.AttackRateBase or nil,
+				crit = w and w.CritChanceBase or nil,
+				armour = a and a.Armour or nil, evasion = a and a.Evasion or nil, energyShield = a and a.EnergyShield or nil,
+			}
+		end
+	end
+	table.sort(list, function(x, y) return x.level < y.level end)
+	-- Only for weapons and armour: on jewellery the implicit matters, not the base.
+	-- Weapons: highest base DPS; armour: highest total defence; ties: the higher level.
+	local best, bestScore
+	if item.base.weapon or item.base.armour then
+		for _, b in ipairs(list) do
+			if b.level <= charLevel then
+				local score = b.dps or ((b.armour or 0) + (b.evasion or 0) + (b.energyShield or 0))
+				if not bestScore or score >= bestScore then best, bestScore = b.name, score end
+			end
+		end
+	end
+	return { list = list, best = best, current = item.baseName, characterLevel = charLevel }
+end
+
 -- Best ordinary base of the same type/subType the character can wear.
 local function bestBaseFor(item, charLevel)
 	if not item.base or not data.itemBases then return nil end
+	-- Jewellery: the implicit matters, not the base level.
+	if not item.base.weapon and not item.base.armour then return nil end
 	local best, bestName
 	for name, base in pairs(data.itemBases) do
 		local tags = base.tags or {}
@@ -312,7 +374,7 @@ local function bestBaseFor(item, charLevel)
 		end
 	end
 	if not best then return nil end
-	return { name = bestName, level = best.req and best.req.level or 0 }
+	return { name = best.name or bestName, level = best.req and best.req.level or 0 }
 end
 
 -- Raw facts about each equipped item, for the "gear check" (the app applies the rules).
@@ -585,12 +647,22 @@ function commands.trade_weights(req)
 		}
 	end
 	local current = slot.selItemId and slot.selItemId ~= 0 and build.itemsTab.items[slot.selItemId]
+	-- What the current item has of each stat: the app's minimum is the current item's weighted
+	-- sum over the stats the player keeps, so "only upgrades" stays right whatever they pick.
+	if current then
+		for _, w in ipairs(weights) do w.current = currentTradeValue(current, w.tradeId, w.text) end
+	end
+	local weapon = current and current.weaponData and current.weaponData[1]
 	return {
 		slot = req.slot,
 		category = category,
 		minWeight = minWeight,
 		base = current and current.baseName or nil,
 		weights = weights,
+		weaponDps = weapon and {
+			total = weapon.TotalDPS or 0, physical = weapon.PhysicalDPS or 0, elemental = weapon.ElementalDPS or 0,
+		} or nil,
+		bases = current and baseChoices(current, build.characterLevel or 1) or nil,
 	}
 end
 

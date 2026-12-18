@@ -26,6 +26,8 @@ export interface TradeStatWeight {
   typical: number
   /** Prefix or suffix, for explicit stats. Implicits and unknown stats have none. */
   affix?: 'prefix' | 'suffix'
+  /** Value of this stat on the item equipped now (absent: it does not have it). */
+  current?: number
 }
 
 export type Affix = 'prefix' | 'suffix'
@@ -75,6 +77,21 @@ export interface TradeSearchOptions {
   maxPrice?: { amount: number; currency: 'divine' | 'exalted' } | null
   /** Only items with instant buyout. Default: any online seller. */
   instantBuyout?: boolean
+  /** Only this base type (e.g. "Phantom Kris"). Null or absent = any base of the category. */
+  baseType?: string | null
+  /** Weapons: minimum DPS on the trade site (mods and base together). */
+  minWeaponDps?: { kind: 'dps' | 'pdps' | 'edps'; min: number } | null
+}
+
+/**
+ * Weighted sum of the item equipped now over the stats the search uses: the same sum the
+ * trade site computes for each result, so an item scoring more is better on those stats.
+ * The "only upgrades" minimum follows the stats the player keeps.
+ */
+export function currentWeightedSum(choices: StatChoice[]): number {
+  let sum = 0
+  for (const c of choices) if ((c.mode === 'weighted' || c.mode === 'required') && c.current) sum += c.weight * c.current
+  return sum
 }
 
 /** Default selection: the best stats weighted (within the prefix / suffix limits), the rest off. */
@@ -131,6 +148,9 @@ export function buildTradeQuery(choices: StatChoice[], opts: TradeSearchOptions)
     // Same form as PoB's own trade queries.
     misc_filters: { disabled: false, filters: { mirrored: false } }
   }
+  if (opts.minWeaponDps && opts.minWeaponDps.min > 0) {
+    filters.equipment_filters = { disabled: false, filters: { [opts.minWeaponDps.kind]: { min: Math.floor(opts.minWeaponDps.min) } } }
+  }
   if (opts.maxPrice && opts.maxPrice.amount > 0) {
     filters.trade_filters = { filters: { price: { option: opts.maxPrice.currency, max: opts.maxPrice.amount } } }
   }
@@ -138,6 +158,7 @@ export function buildTradeQuery(choices: StatChoice[], opts: TradeSearchOptions)
   return {
     query: {
       status: { option: opts.instantBuyout ? 'securable' : 'online' },
+      ...(opts.baseType ? { type: opts.baseType } : {}),
       stats,
       filters
     },

@@ -1041,9 +1041,15 @@ export class TrackerService extends EventEmitter {
     const cached = this.tradeWeightCache.get(key)
     if (cached) return { ok: true, value: cached }
     await this.pobReady
-    const res = await wrap(() => this.withPob(() => this.pob!.tradeWeights(slot)))
-    if (res.ok) this.tradeWeightCache.set(key, res.value)
-    return res
+    const raw = await wrap(() => this.withPob(() => this.pob!.tradeWeights(slot)))
+    if (!raw.ok) return raw
+    const b = raw.value.bases
+    const value: TradeWeightsDTO = {
+      ...raw.value,
+      bases: b ? { ...b, list: Array.isArray(b.list) ? b.list : [] } : undefined
+    }
+    this.tradeWeightCache.set(key, value)
+    return { ok: true, value }
   }
 
   async tradePreview(slot: string, mods: { tradeId: string; text: string; value: number }[]): Promise<Result<TradePreviewDTO>> {

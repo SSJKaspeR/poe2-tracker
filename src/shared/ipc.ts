@@ -262,8 +262,28 @@ export interface TradeWeightsDTO {
   minWeight?: number
   base?: string
   /** affix: prefix or suffix for explicit stats (a rare has at most 3 of each). */
-  weights: { tradeId: string; text: string; weight: number; score: number; typical: number; affix?: 'prefix' | 'suffix' }[]
+  weights: { tradeId: string; text: string; weight: number; score: number; typical: number; affix?: 'prefix' | 'suffix'; current?: number }[]
+  /** Weapons: DPS of the current weapon (mods included), for a minimum on the trade site. */
+  weaponDps?: { total: number; physical: number; elemental: number }
+  /** Bases of the same kind; `best` = highest the character can wear; `current` = equipped one. */
+  bases?: { list: TradeBaseOption[]; best?: string; current?: string; characterLevel: number }
 }
+
+export interface TradeBaseOption {
+  name: string
+  /** Level required to wear the base. */
+  level: number
+  implicit?: string
+  /** Weapons: base physical DPS (before mods), attacks per second, crit chance. */
+  dps?: number
+  aps?: number
+  crit?: number
+  /** Armour pieces: base defences. */
+  armour?: number
+  evasion?: number
+  energyShield?: number
+}
+
 
 export interface TradePreviewDTO {
   slot: string

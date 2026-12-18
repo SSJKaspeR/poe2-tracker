@@ -6,6 +6,7 @@ import {
   affixCounts,
   affixLimits,
   canActivate,
+  currentWeightedSum,
   defaultChoices,
   previewMods,
   tradeSearchUrl,
@@ -122,5 +123,25 @@ describe('trade search', () => {
     // Jewels: 2 + 2.
     expect(affixLimits('jewel')).toEqual({ prefix: 2, suffix: 2 })
     expect(affixCounts(defaultChoices(ws, 8, affixLimits('jewel')))).toEqual({ prefix: 2, suffix: 2 })
+  })
+
+  it('the upgrade minimum is the current item over the stats kept; base and weapon DPS go in the query', () => {
+    const mk = (id: string, weight: number, current?: number) => ({ tradeId: id, text: id, weight, score: weight * 10, typical: 10, current, mode: 'weighted' as const })
+    const choices = [mk('explicit.fire', 2, 30), mk('explicit.life', 0.5, 80), { ...mk('explicit.cold', 1, 50), mode: 'off' as const }, mk('explicit.speed', 3)]
+    // 2×30 + 0.5×80; the cold the player ignores and the stat the item lacks do not count.
+    expect(currentWeightedSum(choices)).toBe(100)
+    const q = buildTradeQuery(choices, {
+      league: 'L',
+      category: 'weapon.dagger',
+      minWeight: currentWeightedSum(choices),
+      baseType: 'Phantom Kris',
+      minWeaponDps: { kind: 'pdps', min: 180.7 }
+    }) as { query: { type?: string; stats: { value?: { min: number } }[]; filters: Record<string, unknown> } }
+    expect(q.query.type).toBe('Phantom Kris')
+    expect(q.query.stats[0]!.value).toEqual({ min: 100 })
+    expect(q.query.filters.equipment_filters).toEqual({ disabled: false, filters: { pdps: { min: 180 } } })
+    const anyBase = buildTradeQuery(choices, { league: 'L', baseType: null, minWeaponDps: null }) as { query: { type?: string; filters: Record<string, unknown> } }
+    expect(anyBase.query.type).toBeUndefined()
+    expect(anyBase.query.filters.equipment_filters).toBeUndefined()
   })
 })
