@@ -6,6 +6,11 @@ Free, open source companion app for Path of Exile 2. Not affiliated with or endo
 SmartScreen shows a warning — click "More info" then "Run anyway". Once installed, the app updates itself
 (footer: "Restart to update").
 
+## New in 0.1.2
+
+- The installed version and the update state always show at the bottom right (they could stay blank).
+- Settings: installed version and a "Check for updates" button.
+
 ## New in 0.1.1
 
 - **Passive tree** (Build tab): your tree drawn from Path of Building. Click any node: PoB calculates what taking it

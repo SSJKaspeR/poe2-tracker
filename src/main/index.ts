@@ -1,4 +1,4 @@
-import type { AiProviderId, AiTopic, AppStatus } from '../shared/ipc'
+import type { UpdateStateDTO, AiProviderId, AiTopic, AppStatus } from '../shared/ipc'
 import type { Secrets } from './TrackerService'
 
 /**
@@ -160,11 +160,11 @@ function registerIpc(svc: TrackerService): void {
   ipcMain.handle('gear:priorities', () =>
     svc.upgradePriorities((done, total) => mainWindow?.webContents.send('gear:progress', { done, total }))
   )
-  ipcMain.handle('update:get', () => updater?.status ?? null)
+  ipcMain.handle('update:get', () => updateState())
   ipcMain.handle('update:install', () => updater?.installNow() ?? false)
   ipcMain.handle('update:check', async () => {
     await updater?.check()
-    return updater?.status ?? null
+    return updateState()
   })
   ipcMain.handle('update:set-auto', (_e, on: boolean) => {
     svc.setUpdateChecks(on)
@@ -352,6 +352,14 @@ app.whenReady().then(async () => {
   })
 })
 
+/**
+ * Update state for the window. The window may ask before the updater exists (it starts once the
+ * app is ready): answer with the app version then, and the updater sends its state when it starts.
+ */
+function updateState(): UpdateStateDTO {
+  return updater?.status ?? { status: 'idle', current: app.getVersion(), available: null, progress: null, error: null }
+}
+
 /** Updates from GitHub Releases: only for the installed Windows app (not dev, not tests). */
 async function startUpdater(svc: TrackerService): Promise<void> {
   const allowed = app.isPackaged && process.platform === 'win32' && !process.env.POE2_NO_UPDATES
@@ -365,6 +373,8 @@ async function startUpdater(svc: TrackerService): Promise<void> {
     }
   })
   updater.on('change', (state) => mainWindow?.webContents.send('update:changed', state))
+  // The window may have asked before the updater existed: send it the real state now.
+  mainWindow?.webContents.send('update:changed', updater.status)
   updater.start()
 }
 

@@ -412,6 +412,10 @@ export const FR: Record<string, string> = {
   'PoB:': 'PoB :',
   'No change to your key numbers.': 'Aucun changement sur tes chiffres clés.',
   'Text size': 'Taille du texte',
+  'Automatic updates are off, or not possible here (installed Windows app only).':
+    "Mises à jour automatiques coupées, ou impossibles ici (appli Windows installée seulement).",
+  'Installed version: v{version}': 'Version installée : v{version}',
+  'Check for updates': 'Chercher une mise à jour',
   Small: 'Petite',
   Normal: 'Normale',
   Large: 'Grande',

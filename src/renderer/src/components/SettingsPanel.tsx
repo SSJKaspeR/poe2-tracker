@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import type { AiProviderId } from '@shared/ipc'
+import type { AiProviderId, UpdateStateDTO } from '@shared/ipc'
 import { HOTKEY_CHOICES, OVERLAY_HOTKEY_CHOICES } from '@shared/hotkeys'
 import { LANGS } from '@shared/i18n'
 import { useT, useTracker } from '../store'
@@ -81,6 +81,7 @@ export function SettingsPanel({ onClose }: { onClose: () => void }) {
               onChange={(e) => void window.tracker.setAutoUpdates(e.target.checked).then(() => window.tracker.getStatus().then(setStatus))}
             />
           </label>
+          <UpdateCheck />
 
           <label className="flex items-start justify-between gap-4">
             <span>
@@ -286,6 +287,49 @@ function AiSettings() {
               : t('Create a key at platform.openai.com (API keys).')}
           </p>
         </div>
+      )}
+    </div>
+  )
+}
+
+/** Version installed and a button to look for a new one now (installed Windows app). */
+function UpdateCheck() {
+  const t = useT()
+  const [state, setState] = useState<UpdateStateDTO | null>(null)
+  useEffect(() => {
+    void window.tracker.getUpdateState().then((s) => s && setState(s))
+    return window.tracker.onUpdateChanged(setState)
+  }, [])
+  if (!state) return null
+  const text = {
+    disabled: t('Automatic updates are off, or not possible here (installed Windows app only).'),
+    idle: '',
+    checking: t('checking for updates…'),
+    'up-to-date': t('up to date'),
+    downloading: t('downloading v{version}{progress}…', {
+      version: state.available ?? '',
+      progress: state.progress !== null ? ` (${state.progress}%)` : ''
+    }),
+    ready: t('v{version} is ready', { version: state.available ?? '' }),
+    error: t('update check failed (will retry)')
+  }[state.status]
+  return (
+    <div className="flex items-center justify-between gap-4" data-testid="update-check">
+      <span className="text-xs text-stone-400">
+        {t('Installed version: v{version}', { version: state.current })}
+        {text && ` · ${text}`}
+        {state.error && <span className="block text-red-400">{state.error}</span>}
+      </span>
+      {state.status === 'ready' ? (
+        <Button onClick={() => void window.tracker.installUpdate()}>{t('Restart to update')}</Button>
+      ) : (
+        <Button
+          variant="ghost"
+          disabled={state.status === 'disabled' || state.status === 'checking' || state.status === 'downloading'}
+          onClick={() => void window.tracker.checkForUpdates().then((s) => s && setState(s))}
+        >
+          {t('Check for updates')}
+        </Button>
       )}
     </div>
   )

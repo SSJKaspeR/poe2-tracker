@@ -551,6 +551,9 @@ try {
   step('Settings: text size applies to the whole window and is kept')
   await win.getByRole('button', { name: 'Settings' }).click()
   const sizeSettings = win.getByRole('dialog', { name: 'Settings' })
+  // The installed version always shows (footer and Settings), even when the window asked before the updater started.
+  await sizeSettings.getByTestId('update-check').getByText(/Installed version: v\d+\.\d+\.\d+/).waitFor({ timeout: 5_000 })
+  await win.locator('footer').getByText(/^v\d+\.\d+\.\d+/).waitFor({ timeout: 5_000 })
   const rootPx = () => win.evaluate(() => parseFloat(getComputedStyle(document.documentElement).fontSize))
   if ((await rootPx()) !== 16) fail('text size should start at normal (16px)')
   await sizeSettings.getByLabel('Text size').selectOption('130')

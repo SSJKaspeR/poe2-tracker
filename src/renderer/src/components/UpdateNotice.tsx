@@ -7,7 +7,8 @@ export function UpdateNotice() {
   const t = useT()
   const [state, setState] = useState<UpdateStateDTO | null>(null)
   useEffect(() => {
-    void window.tracker.getUpdateState().then(setState)
+    // A state already received from the updater is newer than this first answer.
+    void window.tracker.getUpdateState().then((s) => setState((cur) => cur ?? s))
     return window.tracker.onUpdateChanged(setState)
   }, [])
   if (!state) return null
