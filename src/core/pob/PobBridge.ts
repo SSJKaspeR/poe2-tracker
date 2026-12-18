@@ -393,7 +393,7 @@ export interface ModImpact {
     slot: string
     item: string
     rarity: string
-    lines: { kind: 'implicit' | 'explicit'; text: string; crafted: boolean; diff: Record<string, { before: number; after: number; delta: number }> }[]
+    lines: { kind: 'implicit' | 'explicit'; text: string; crafted: boolean; fractured?: boolean; diff: Record<string, { before: number; after: number; delta: number }> }[]
   }[]
 }
 

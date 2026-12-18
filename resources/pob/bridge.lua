@@ -731,7 +731,7 @@ function commands.mod_impact(req)
 								if copy.base then
 									copy:BuildModList()
 									local after = pickStats(calcFunc({ repSlotName = slot.slotName, repItem = copy }))
-									lines[#lines + 1] = { kind = kind, text = text, crafted = ml.crafted and true or false, diff = diff(after, before) }
+									lines[#lines + 1] = { kind = kind, text = text, crafted = ml.crafted and true or false, fractured = ml.fractured and true or nil, diff = diff(after, before) }
 								end
 							end
 						end

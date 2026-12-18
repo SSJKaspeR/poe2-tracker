@@ -537,7 +537,7 @@ export interface ItemSheetDTO {
   slot: string
   item: string
   rarity: string
-  lines: { kind: 'implicit' | 'explicit'; text: string; crafted: boolean; effects: string[]; score: number }[]
+  lines: { kind: 'implicit' | 'explicit'; text: string; crafted: boolean; fractured: boolean; effects: string[]; score: number }[]
   /** Explicit line to replace first, null if none stands out. */
   weakest: number | null
 }

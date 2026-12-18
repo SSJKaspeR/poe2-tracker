@@ -294,8 +294,13 @@ function SlotDetail({
                 return (
                   <li key={`${l.kind}-${i}`} title={l.effects.length ? l.effects.join(', ') : t('Does nothing for your build')}>
                     <div className="flex justify-between gap-2">
-                      <span className={`truncate ${l.kind === 'implicit' ? 'text-sky-300' : 'text-stone-200'}`}>{l.text}</span>
+                      <span className={`truncate ${l.kind === 'implicit' ? 'text-sky-300' : l.fractured ? 'text-amber-200' : 'text-stone-200'}`}>{l.text}</span>
                       {weakest && <span className="shrink-0 text-amber-300">{t('replace first')}</span>}
+                      {l.fractured && (
+                        <span className="shrink-0 text-stone-500" title={t('Fractured: locked on the item, it cannot be changed.')}>
+                          {t('fractured')}
+                        </span>
+                      )}
                     </div>
                     <div className="mt-0.5 h-1 rounded bg-stone-800">
                       <div className={`h-1 rounded ${weakest ? 'bg-amber-500' : 'bg-emerald-600'}`} style={{ width: `${Math.max(pct, l.effects.length ? 4 : 0)}%` }} />

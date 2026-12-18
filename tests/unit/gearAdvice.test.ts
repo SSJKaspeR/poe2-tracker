@@ -70,7 +70,7 @@ describe('good realistic item for a slot', () => {
 })
 
 describe('item sheet: what each line brings', () => {
-  const sheet = (rarity: string, lines: { text: string; diff: Record<string, ReturnType<typeof d>> }[]) =>
+  const sheet = (rarity: string, lines: { text: string; diff: Record<string, ReturnType<typeof d>>; fractured?: boolean }[]) =>
     itemSheets({ before: {}, items: [{ slot: 'Gloves', item: 'X', rarity, lines: lines.map((l) => ({ kind: 'explicit' as const, crafted: false, ...l })) }] })[0]!
 
   it('explains each line and flags the weakest non-resistance line', () => {
@@ -84,6 +84,16 @@ describe('item sheet: what each line brings', () => {
     const uncapped = sheet('RARE', [{ text: '+20% to Fire Resistance', diff: { FireResist: d(30, 50) } }])
     expect(uncapped.lines[0]!.effects).toEqual(['Fire resistance +20% (you have 50%)'])
     expect(s.weakest).toBe(2)
+  })
+
+  it('a fractured line is never the one to replace: it is locked on the item', () => {
+    const s = sheet('RARE', [
+      { text: '20% reduced Attribute Requirements', diff: {}, fractured: true },
+      { text: '+10 to Intelligence', diff: { CombinedDPS: d(100, 101) } },
+      { text: '48% increased Physical Damage', diff: { CombinedDPS: d(100, 140) } }
+    ])
+    expect(s.lines[0]!.fractured).toBe(true)
+    expect(s.weakest).toBe(1)
   })
 
   it('no flag on uniques, or when every line pulls its weight', () => {

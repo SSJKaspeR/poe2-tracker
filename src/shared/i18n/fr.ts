@@ -395,6 +395,8 @@ export const FR: Record<string, string> = {
   'Text size': 'Taille du texte',
   'Main skill: {skill}': 'Compétence principale : {skill}',
   'passive tree': 'arbre passif',
+  fractured: 'fracturée',
+  'Fractured: locked on the item, it cannot be changed.': "Fracturée : bloquée sur l'objet, elle ne peut pas être changée.",
   'Calculations use:': 'Calculs faits sur :',
   'no skill': 'aucune compétence',
   close: 'fermer',

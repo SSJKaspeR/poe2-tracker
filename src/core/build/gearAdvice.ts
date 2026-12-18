@@ -165,6 +165,8 @@ export interface ModLineAdvice {
   kind: 'implicit' | 'explicit'
   text: string
   crafted: boolean
+  /** Fractured: locked on the item, it cannot be replaced. */
+  fractured: boolean
   /** What the line brings, in plain words ("+14% damage"); empty when it does nothing for the build. */
   effects: string[]
   score: number
@@ -189,14 +191,17 @@ export function itemSheets(data: ModImpact, t: Translator = en): ItemSheet[] {
       // What the player has with this line ("you have 50%"), not a change.
       const imp = summarizeImpact(l.diff, data.before, t, 'current')
       const effects = imp.lines.filter((x) => x.good).map((x) => x.text)
-      return { kind: l.kind, text: l.text, crafted: l.crafted, effects, score: imp.score }
+      return { kind: l.kind, text: l.text, crafted: l.crafted, fractured: !!l.fractured, effects, score: imp.score }
     })
     let weakest: number | null = null
     if (it.rarity === 'RARE' || it.rarity === 'MAGIC') {
       const explicit = lines.map((l, i) => ({ l, i })).filter(({ l }) => l.kind === 'explicit')
       const best = Math.max(0, ...explicit.map(({ l }) => l.score))
       // Resistance lines are never "the one to replace": losing them would uncap the player.
-      const candidates = explicit.filter(({ l }) => !l.effects.some((e) => /resistance/i.test(e)) && !/Resistance/i.test(l.text))
+      // Fractured lines neither: they are locked on the item.
+      const candidates = explicit.filter(
+        ({ l }) => !l.fractured && !l.effects.some((e) => /resistance/i.test(e)) && !/Resistance/i.test(l.text)
+      )
       const low = candidates.sort((a, b) => a.l.score - b.l.score)[0]
       if (low && explicit.length >= 2 && low.l.score <= best * 0.25) weakest = low.i
     }
