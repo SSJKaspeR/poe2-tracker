@@ -1,3 +1,4 @@
+import type { ChatVisual } from '../../shared/chatVisual'
 import { AiError, DEFAULT_AI_MODELS, DEFAULT_OLLAMA_URL, type AiConfig, type Http, type HttpResponse } from './providers'
 
 /**
@@ -11,14 +12,18 @@ export interface ChatTool {
   description: string
   /** JSON schema of the arguments (an object). */
   parameters: Record<string, unknown>
-  /** Runs the calculation; returns text for the AI. Errors are returned to the AI as text. */
-  run(args: Record<string, unknown>): Promise<string>
+  /**
+   * Runs the calculation; returns text for the AI, and optionally a picture for the player.
+   * Errors are returned to the AI as text.
+   */
+  run(args: Record<string, unknown>): Promise<string | { text: string; visual?: ChatVisual }>
 }
 
 export interface ToolCallLog {
   name: string
   args: Record<string, unknown>
   ok: boolean
+  visual?: ChatVisual
 }
 
 export interface ChatReply {
@@ -66,15 +71,21 @@ export class ToolChat {
         for (const c of step.toolCalls) {
           const tool = this.tools.find((t) => t.name === c.name)
           let output: string
+          let visual: ChatVisual | undefined
           let ok = true
           try {
-            output = tool ? await tool.run(c.args) : `Unknown tool ${c.name}`
+            const r = tool ? await tool.run(c.args) : `Unknown tool ${c.name}`
+            if (typeof r === 'string') output = r
+            else {
+              output = r.text
+              visual = r.visual
+            }
             if (!tool) ok = false
           } catch (err) {
             ok = false
             output = `Error: ${err instanceof Error ? err.message : String(err)}`
           }
-          const log = { name: c.name, args: c.args, ok }
+          const log: ToolCallLog = { name: c.name, args: c.args, ok, ...(visual ? { visual } : {}) }
           calls.push(log)
           onCall?.(log)
           results.push({ id: c.id, name: c.name, output })

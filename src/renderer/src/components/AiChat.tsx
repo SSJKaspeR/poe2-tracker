@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import type { AiChatMessageDTO, AiToolCallDTO } from '@shared/ipc'
 import type { Translator } from '@shared/i18n'
 import { nodesInAnswer } from '@shared/treeFocus'
+import { ChatVisuals } from './ChatVisuals'
 import { useT, useTracker } from '../store'
 import { Button, Card } from './Card'
 
@@ -216,6 +217,7 @@ function Message({ m, t }: { m: AiChatMessageDTO; t: Translator }) {
       <div className="whitespace-pre-wrap rounded-md border border-sky-900/60 bg-sky-950/20 px-3 py-2 text-sm leading-relaxed text-stone-200">
         {m.text}
       </div>
+      <ChatVisuals calls={calls} mentioned={nodes.ids} />
       {hasNodes && (
         <button
           type="button"

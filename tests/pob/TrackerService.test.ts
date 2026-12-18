@@ -639,6 +639,11 @@ describe.skipIf(!paths)('TrackerService loot filter', () => {
     expect(progress).toHaveLength(7)
     // Every calculation worked and gave numbers the AI can quote.
     expect(reply.calls!.every((c) => c.ok)).toBe(true)
+    // Pictures for the player come with the calculations: a respec, a support swap, an item.
+    const kinds = reply.calls!.map((c) => c.visual?.kind)
+    expect(kinds).toEqual(expect.arrayContaining(['respec', 'support', 'item']))
+    const respec = reply.calls!.find((c) => c.visual?.kind === 'respec')!.visual!
+    if (respec.kind === 'respec') expect(respec.addedIds.length).toBeGreaterThan(0)
     expect(toolOutputs).toHaveLength(7)
     for (const out of toolOutputs) expect(out).not.toMatch(/^(Error|Unknown|Not in|Could not)/m)
     // The respec planner: the node is taken with its path, its lines listed.

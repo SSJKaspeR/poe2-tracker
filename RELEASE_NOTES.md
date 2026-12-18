@@ -6,6 +6,13 @@ Free, open source companion app for Path of Exile 2. Not affiliated with or endo
 SmartScreen shows a warning — click "More info" then "Run anyway". Once installed, the app updates itself
 (footer: "Restart to update").
 
+## New in 0.1.4
+
+- **Pictures in the AI chat**: under each answer, the calculations the AI made are drawn — a respec on a small
+  passive tree (path to take in green, points removed in red), a support swap as a gem link, an item tested in a
+  slot — each with the key numbers before → after. Nodes the AI names show on a small tree too. Click the tree to
+  open it on the big passive tree.
+
 ## New in 0.1.3
 
 - **Your gear** (Build tab): one visual card instead of four blocks of text — a tile per slot (upgrade rank and

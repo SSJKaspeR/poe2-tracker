@@ -1,3 +1,4 @@
+import type { ChatVisual } from './chatVisual'
 import type { KeyChange } from './statChanges'
 import type { ImpactLine, ItemVerdict } from './impact'
 export type { ImpactLine, ItemVerdict } from './impact'
@@ -95,6 +96,8 @@ export interface AiToolCallDTO {
   name: string
   args: Record<string, unknown>
   ok: boolean
+  /** Picture of the calculation (respec, support swap, item), drawn under the answer. */
+  visual?: ChatVisual
 }
 
 export interface AiChatMessageDTO {

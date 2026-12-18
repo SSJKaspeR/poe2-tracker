@@ -5,6 +5,17 @@ import type { ModImpact, TreeOptions } from '../../src/core/pob/PobBridge'
 const d = (before: number, after: number) => ({ before, after, delta: after - before })
 const base = { CombinedDPS: 1000, TotalEHP: 5000, FireResist: 75 }
 
+/** The tools' text for the AI (the picture for the player is checked separately). */
+function textTools(tools: ReturnType<typeof buildTools>) {
+  return tools.map((t) => ({
+    ...t,
+    run: async (args: Record<string, unknown>) => {
+      const r = await t.run(args)
+      return typeof r === 'string' ? r : r.text
+    }
+  }))
+}
+
 function fakeCalc(log: unknown[] = []): BuildCalc {
   return {
     slots: () => ['Helmet', 'Boots'],
@@ -85,7 +96,7 @@ function fakeCalc(log: unknown[] = []): BuildCalc {
   }
 }
 
-const tool = (calc: BuildCalc, name: string) => buildTools(calc).find((t) => t.name === name)!
+const tool = (calc: BuildCalc, name: string) => textTools(buildTools(calc)).find((t) => t.name === name)!
 
 describe('build calculations for the AI', () => {
   it('describes changes with numbers and percentages', () => {
@@ -98,7 +109,7 @@ describe('build calculations for the AI', () => {
   it('passive options ranked per point; a change takes the whole path', async () => {
     const log: unknown[] = []
     const calc = fakeCalc(log)
-    const tools = buildTools(calc)
+    const tools = textTools(buildTools(calc))
     const options = await tools.find((t) => t.name === 'passive_options')!.run({})
     expect(options).toContain('50 used of 82 available (32 unspent)')
     // +12% effective HP for 3 points beats +3% damage for 1.
@@ -129,7 +140,7 @@ describe('build calculations for the AI', () => {
         }
       }
     }
-    const tool = buildTools(calc).find((t) => t.name === 'test_passive_change')!
+    const tool = textTools(buildTools(calc)).find((t) => t.name === 'test_passive_change')!
     const res = await tool.run({ add: ['#12345'], remove: ['Useless Node'] })
     expect(plans).toEqual([{ remove: [7], add: [12345] }])
     expect(res).toContain('Removes 2 point(s)')
@@ -160,7 +171,7 @@ describe('build calculations for the AI', () => {
   it('game data is looked up, never guessed: gems, passives anywhere on the tree, uniques', async () => {
     const log: unknown[] = []
     const calc = fakeCalc(log)
-    const tools = buildTools(calc)
+    const tools = textTools(buildTools(calc))
     const run = (name: string, args: Record<string, unknown>) => tools.find((t) => t.name === name)!.run(args)
     const gem = await run('gem_info', { name: 'Brutality I' })
     expect(gem).toContain('Brutality I — support gem')

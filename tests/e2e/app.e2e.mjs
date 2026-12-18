@@ -497,6 +497,10 @@ try {
   await treeImpact.getByText(aiNode, { exact: true }).waitFor({ timeout: 15_000 })
   await treeImpact.getByText(/Taking it costs/).waitFor({ timeout: 30_000 })
   await win.getByText('mentioned by the AI').waitFor({ timeout: 5_000 })
+  // The answer comes with a small picture of the tree around the node it names.
+  await chatCard.locator('[data-role="assistant"]').first().getByTestId('chat-mini-tree').waitFor({ timeout: 15_000 })
+  await chatCard.locator('[data-role="assistant"]').first().scrollIntoViewIfNeeded()
+  await win.screenshot({ path: join(SHOTS, 'screenshot-ai-chat-visual.png') })
   await win.getByRole('button', { name: 'New conversation' }).click()
   await chatCard.getByRole('button', { name: 'Which passive points should I take next?' }).waitFor({ timeout: 5_000 })
 

@@ -1,4 +1,4 @@
-import { sumModLines } from '../../shared/statChanges'
+import { keyChanges, sumModLines } from '../../shared/statChanges'
 import type {
   BuildBreakdown,
   GemInfo,
@@ -179,7 +179,7 @@ export function buildTools(calc: BuildCalc): ChatTool[] {
           const r = await calc.treePlan(remove, add)
           const lost = sumModLines(r.lost).map((l) => l.text)
           const gained = sumModLines(r.gained).map((l) => l.text)
-          return [
+          const text = [
             `Removes ${r.removedIds.length} point(s) (with the nodes hanging on them), takes ${r.addedIds.length} (paths included).`,
             lost.length ? `Lines lost: ${lost.join('; ')}` : null,
             gained.length ? `Lines gained: ${gained.join('; ')}` : null,
@@ -187,6 +187,10 @@ export function buildTools(calc: BuildCalc): ChatTool[] {
           ]
             .filter(Boolean)
             .join('\n')
+          return {
+            text,
+            visual: { kind: 'respec', removedIds: r.removedIds, addedIds: r.addedIds, lost, gained, changes: keyChanges(r.diff) }
+          }
         }
         const addIds = new Set<number>()
         const removeIds = new Set<number>()
@@ -264,7 +268,17 @@ export function buildTools(calc: BuildCalc): ChatTool[] {
         const tried = await calc.supportOptions([cand.id])
         const swap = tried.swaps.find((w) => norm(w.remove) === norm(cur.name) && norm(w.add) === norm(cand.name))
         if (!swap) return `Could not calculate ${cur.name} → ${cand.name}.`
-        return `${cur.name} → ${cand.name}: ${describeDiff(swap.diff, tried.before)}`
+        return {
+          text: `${cur.name} → ${cand.name}: ${describeDiff(swap.diff, tried.before)}`,
+          visual: {
+            kind: 'support',
+            skill: s.skill ?? null,
+            link: s.current.map((c) => c.name),
+            remove: cur.name,
+            add: cand.name,
+            changes: keyChanges(swap.diff)
+          }
+        }
       }
     },
     {
@@ -332,7 +346,10 @@ export function buildTools(calc: BuildCalc): ChatTool[] {
           keep = (m.items.find((i) => i.slot === slot)?.lines ?? []).filter((l) => /Resistance/i.test(l.text)).map((l) => l.text)
         }
         const res = await calc.tradePreview(slot, mods, keep)
-        return `Item tested: ${res.lines.join(' | ')}\n${describeDiff(res.diff)}`
+        return {
+          text: `Item tested: ${res.lines.join(' | ')}\n${describeDiff(res.diff)}`,
+          visual: { kind: 'item', title: `${slot}: ${res.lines.join(' · ')}`, changes: keyChanges(res.diff) }
+        }
       }
     },
     {
@@ -414,7 +431,10 @@ export function buildTools(calc: BuildCalc): ChatTool[] {
         const u = uniques.get(norm(String(args.name ?? '')))
         if (!u) return `"${String(args.name)}" was not found by search_uniques yet: search it first.`
         const res = await calc.compareItem(u.text)
-        return `${u.name} in ${res.slot} (average rolls): ${describeDiff(res.diff, res.before)}`
+        return {
+          text: `${u.name} in ${res.slot} (average rolls): ${describeDiff(res.diff, res.before)}`,
+          visual: { kind: 'item', title: `${u.name} → ${res.slot}`, changes: keyChanges(res.diff) }
+        }
       }
     },
     {
@@ -428,7 +448,10 @@ export function buildTools(calc: BuildCalc): ChatTool[] {
       },
       async run(args) {
         const res = await calc.compareItem(String(args.item_text ?? ''))
-        return `${res.item.name} in ${res.slot}: ${describeDiff(res.diff, res.before)}`
+        return {
+          text: `${res.item.name} in ${res.slot}: ${describeDiff(res.diff, res.before)}`,
+          visual: { kind: 'item', title: `${res.item.name} → ${res.slot}`, changes: keyChanges(res.diff) }
+        }
       }
     }
   ]
