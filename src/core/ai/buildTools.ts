@@ -1,3 +1,4 @@
+import { sumModLines } from '../../shared/statChanges'
 import type {
   BuildBreakdown,
   GemInfo,
@@ -5,6 +6,7 @@ import type {
   ModImpact,
   PassiveSearchNode,
   StatChange,
+  StatMap,
   SupportOptions,
   TradeWeights,
   TreeOptions,
@@ -24,6 +26,11 @@ export interface BuildCalc {
   slots(): string[]
   treeOptions(): Promise<TreeOptions>
   treeSwap(add: number[], remove: number[]): Promise<{ diff: Record<string, StatChange> }>
+  /** Any respec: allocated nodes removed with what hangs on them, nodes taken with their path. */
+  treePlan?(
+    remove: number[],
+    add: number[]
+  ): Promise<{ removedIds: number[]; addedIds: number[]; lost: string[]; gained: string[]; before: StatMap; diff: Record<string, StatChange> }>
   supportOptions(tryIds?: string[]): Promise<SupportOptions>
   modImpact(slot: string): Promise<ModImpact>
   tradeWeights(slot: string): Promise<TradeWeights>
@@ -140,17 +147,47 @@ export function buildTools(calc: BuildCalc): ChatTool[] {
     {
       name: 'test_passive_change',
       description:
-        'Calculates a passive tree change on the build: nodes to take (their path is included) and nodes to remove, together. Nodes to take come from passive_options or search_passives; nodes to remove from passive_options.',
+        'Calculates a passive tree change on the build, all together: nodes to take (their shortest path is included) and allocated nodes to remove (the nodes that hang on them go too). Any node of the tree works, by "#id" (from passive_options, search_passives or the build details).',
       parameters: {
         type: 'object',
         properties: {
-          add: { type: 'array', items: { type: 'string' }, description: 'Nodes to take, as "#id" from passive_options' },
-          remove: { type: 'array', items: { type: 'string' }, description: 'Allocated nodes to remove, as "#id" from passive_options' }
+          add: { type: 'array', items: { type: 'string' }, description: 'Nodes to take, as "#id"' },
+          remove: { type: 'array', items: { type: 'string' }, description: 'Allocated nodes to remove, as "#id"' }
         },
         additionalProperties: false
       },
       async run(args) {
         const t = await treeData()
+        // Any node by id: PoB adds the path / the dependent nodes itself.
+        if (calc.treePlan) {
+          const reachable = [...t.adds, ...[...searched.values()].map((n) => ({ ...n, cost: n.cost ?? 1, pathIds: n.pathIds ?? [n.id] }))]
+          const problems: string[] = []
+          const resolve = (arg: string, list: { id: number; name: string }[]): number | null => {
+            const m = /^#?(\d+)$/.exec(arg.trim())
+            if (m) return Number(m[1])
+            const n = findNode(list as never, arg) as unknown
+            if (typeof n === 'string') {
+              problems.push(n)
+              return null
+            }
+            return (n as { id: number }).id
+          }
+          const add = strings(args.add).map((a) => resolve(a, reachable)).filter((x): x is number => x !== null)
+          const remove = strings(args.remove).map((a) => resolve(a, t.removes)).filter((x): x is number => x !== null)
+          if (problems.length) return `Not found (use #ids from passive_options or search_passives): ${problems.join('; ')}`
+          if (!add.length && !remove.length) return 'Nothing to test: give nodes to add and/or remove.'
+          const r = await calc.treePlan(remove, add)
+          const lost = sumModLines(r.lost).map((l) => l.text)
+          const gained = sumModLines(r.gained).map((l) => l.text)
+          return [
+            `Removes ${r.removedIds.length} point(s) (with the nodes hanging on them), takes ${r.addedIds.length} (paths included).`,
+            lost.length ? `Lines lost: ${lost.join('; ')}` : null,
+            gained.length ? `Lines gained: ${gained.join('; ')}` : null,
+            describeDiff(r.diff, r.before)
+          ]
+            .filter(Boolean)
+            .join('\n')
+        }
         const addIds = new Set<number>()
         const removeIds = new Set<number>()
         const problems: string[] = []
@@ -412,8 +449,17 @@ export function breakdownText(b: BuildBreakdown): string {
   const o = b.offence
   const pct = (v: number | undefined) => (v === undefined ? null : `${Math.round(v)}%`)
   const n = (v: number | undefined, digits = 0) => (v === undefined ? null : v.toLocaleString('en', { maximumFractionDigits: digits }))
-  if (o.damageTypes.length) {
+  if (Array.isArray(o.damageTypes) && o.damageTypes.length) {
     out.push(`Main skill damage by type: ${o.damageTypes.map((d) => `${d.type} ${Math.round(d.share * 100)}%`).join(', ')}`)
+  }
+  const gains = Array.isArray(o.gains) ? o.gains.filter((g) => g.pct >= 5) : []
+  for (const g of gains) {
+    const src = Array.isArray(g.sources) && g.sources.length ? ` (from ${g.sources.filter((s) => !/^\d+$/.test(s)).join(', ') || 'the passive tree'})` : ''
+    out.push(
+      g.kind === 'gain'
+        ? `${Math.round(g.pct)}% of ${g.from === 'All' ? 'all' : g.from} damage is gained as extra ${g.to}${src}: base damage of the source types raises the ${g.to} part too, so their flat damage stats are worth more than they look.`
+        : `${Math.round(g.pct)}% of ${g.from} damage is converted to ${g.to}${src}: ${g.from} stats still count, then get ${g.to} modifiers.`
+    )
   }
   const offence = [
     o.averageHit !== undefined ? `average hit ${n(o.averageHit)}` : null,

@@ -1,3 +1,4 @@
+import { keyChanges, type KeyChange } from '../../shared/statChanges'
 /**
  * Passive tree and support gem suggestions from Path of Building numbers, ranked and
  * worded for players. PoB measures single-target damage and effective HP: anything
@@ -121,6 +122,8 @@ export interface CurrentSupport {
   impact: ImpactLine[]
   /** Explanation when PoB's numbers can't capture the support's value. */
   note: string | null
+  /** Key numbers with / without it. */
+  changes: KeyChange[]
 }
 
 export interface SupportCandidate {
@@ -136,6 +139,7 @@ export interface SupportCandidate {
   replaces: string | null
   /** Cost problems it would cause (mana per use, mana running out, Spirit). */
   costs: ImpactLine[]
+  changes: KeyChange[]
 }
 
 export interface SupportSwap {
@@ -144,6 +148,7 @@ export interface SupportSwap {
   score: number
   impact: ImpactLine[]
   costs: ImpactLine[]
+  changes: KeyChange[]
 }
 
 export function rankSupports(
@@ -163,7 +168,7 @@ export function rankSupports(
     } else if (imp.lines.length === 0) {
       note = t("No effect on Path of Building's numbers: it may help in ways PoB doesn't measure (clear, utility), or not at all.")
     }
-    return { name: c.name, score: imp.score, impact: imp.lines, note }
+    return { name: c.name, score: imp.score, impact: imp.lines, note, changes: keyChanges(c.diff) }
   })
 
   const families = (f: string | null | undefined) => (f ? f.split(/,\s*/) : [])
@@ -183,7 +188,8 @@ export function rankSupports(
       score: imp.score,
       impact: imp.lines,
       replaces: sameFamily(c.family),
-      costs: costWarnings(data.before, c.diff, t)
+      costs: costWarnings(data.before, c.diff, t),
+      changes: keyChanges(c.diff)
     }
     // Supports of one family don't stack: keep the best of each.
     const key = c.family ?? c.name
@@ -207,7 +213,7 @@ export function rankSupportSwaps(data: SupportOptions, keep: string[] = [], top 
     if (imp.score <= 0.5) continue
     const prev = best.get(s.add)
     if (!prev || imp.score > prev.score) {
-      best.set(s.add, { remove: s.remove, add: s.add, score: imp.score, impact: imp.lines, costs: costWarnings(data.before, s.diff, t) })
+      best.set(s.add, { remove: s.remove, add: s.add, score: imp.score, impact: imp.lines, costs: costWarnings(data.before, s.diff, t), changes: keyChanges(s.diff) })
     }
   }
   return [...best.values()].sort((a, b) => b.score - a.score).slice(0, top)

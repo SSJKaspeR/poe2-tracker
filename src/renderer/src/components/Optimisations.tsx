@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import type { ImpactLine, OptimisationsDTO } from '@shared/ipc'
 import { Button, Card } from './Card'
 import { useMoney, useT, useTracker } from '../store'
+import { GemSetup } from './GemSetup'
 import type { Translator } from '@shared/i18n'
 
 function Effects({ lines, max = 3 }: { lines: ImpactLine[]; max?: number }) {
@@ -119,7 +120,14 @@ export function Optimisations() {
                   {t('Remove')} <span className="text-stone-100">{s.remove}</span> ({s.removePoints} pt) → {t('take')}{' '}
                   <span className="text-stone-100">{s.add}</span> ({s.addPoints} pt)
                   <div className="text-xs">
-                    <Effects lines={s.impact} />
+                    <Effects lines={s.impact} />{' '}
+                    <button
+                      type="button"
+                      className="ml-1 text-sky-400 hover:text-sky-300"
+                      onClick={() => useTracker.getState().planOnTree({ remove: [s.removeId], add: [s.addId] })}
+                    >
+                      {t('details on the tree')}
+                    </button>
                   </div>
                 </li>
               ))}
@@ -144,75 +152,7 @@ export function Optimisations() {
           </section>
         )}
 
-        {supports && (
-          <section aria-label={t('Support gems')}>
-            <h4 className="mb-1 font-medium text-stone-200">
-              {supports.skill ? t('Supports of {skill}', { skill: supports.skill }) : t('Supports of your main skill')}
-            </h4>
-            {supports.error ? (
-              <p className="text-stone-500">{supports.error}</p>
-            ) : (
-              <>
-                <ul className="space-y-1">
-                  {supports.current.map((c) => (
-                    <li key={c.name}>
-                      <span className="text-stone-100">{c.name}</span>{' '}
-                      <span className="text-xs">
-                        {c.impact.length && c.score > 0 ? <Effects lines={c.impact} max={2} /> : null}
-                      </span>
-                      {c.note && <div className="text-xs text-amber-300">{c.note}</div>}
-                    </li>
-                  ))}
-                </ul>
-                {supports.swaps.length > 0 && (
-                  <>
-                    <p className="mt-3 text-xs uppercase tracking-wide text-stone-500">{t('Better replacements')}</p>
-                    <ul className="space-y-1">
-                      {supports.swaps.map((s) => (
-                        <li key={s.add}>
-                          {t('Replace')} <span className="text-stone-100">{s.remove}</span> {t('with')}{' '}
-                          <span className="text-stone-100">{s.add}</span>:{' '}
-                          <span className="text-xs">
-                            <Effects lines={s.impact} max={2} />
-                          </span>
-                          {s.costs.length > 0 && <div className="text-xs text-amber-300">⚠ {s.costs.map((c) => c.text).join(' · ')}</div>}
-                        </li>
-                      ))}
-                    </ul>
-                  </>
-                )}
-                {supports.candidates.length > 0 && (
-                  <>
-                    <p className="mt-3 text-xs uppercase tracking-wide text-stone-500">{t("Strongest supports you don't use")}</p>
-                    <ul className="space-y-1">
-                      {supports.candidates.map((c) => (
-                        <li key={c.id} className="flex items-baseline justify-between gap-3">
-                          <span>
-                            <span className="text-stone-100">{c.name}</span>
-                            {c.lineage && <span className="ml-2 rounded bg-violet-900/60 px-1.5 text-[0.6875rem] text-violet-300">{t('Lineage')}</span>}{' '}
-                            <span className="text-xs">
-                              <Effects lines={c.impact} max={2} />
-                            </span>
-                            {c.replaces && (
-                              <span className="block text-xs text-stone-500">{t('Same family as {support}: it would replace it.', { support: c.replaces })}</span>
-                            )}
-                            {c.costs.length > 0 && <span className="block text-xs text-amber-300">⚠ {c.costs.map((x) => x.text).join(' · ')}</span>}
-                          </span>
-                          {c.price !== null && <span className="shrink-0 text-xs tabular-nums text-stone-400">≈ {money(c.price)}</span>}
-                        </li>
-                      ))}
-                    </ul>
-                  </>
-                )}
-                <p className="mt-2 text-xs text-stone-600">
-                  {t(
-                    'Path of Building measures single-target damage and effective HP. Each support gem can only be used once in PoE 2, so supports used by your other skills are left out. Support gems have no attribute requirement; their mana and Spirit costs are checked above.'
-                  )}
-                </p>
-              </>
-            )}
-          </section>
-        )}
+        {supports && <GemSetup supports={supports} />}
       </div>
     </Card>
   )

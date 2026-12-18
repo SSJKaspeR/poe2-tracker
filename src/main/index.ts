@@ -157,6 +157,7 @@ function registerIpc(svc: TrackerService): void {
   ipcMain.handle('build:optimisations', () => svc.optimisations())
   ipcMain.handle('tree:layout', () => svc.treeLayout())
   ipcMain.handle('build:skill-choices', () => svc.skillChoices())
+  ipcMain.handle('tree:plan', (_e, remove: number[], add: number[]) => svc.treePlan(remove, add))
   ipcMain.handle('build:set-main-skill', (_e, group: number) => svc.setMainSkill(Number(group)))
   ipcMain.handle('build:damage-profile', () => svc.damageProfile())
   ipcMain.handle('tree:node-impact', (_e, id: number) => svc.nodeImpact(Number(id)))

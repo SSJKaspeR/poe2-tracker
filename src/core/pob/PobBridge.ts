@@ -311,6 +311,18 @@ export class PobBridge {
     return this.request('search_passives', { query, limit })
   }
 
+  /** A respec: nodes removed (with dependents) and taken (with paths), calculated together. */
+  treePlan(remove: number[], add: number[]): Promise<{
+    removedIds: number[] | Record<string, never>
+    addedIds: number[] | Record<string, never>
+    lost: string[] | Record<string, never>
+    gained: string[] | Record<string, never>
+    before: StatMap
+    diff: Record<string, StatChange>
+  }> {
+    return this.request('tree_plan', { remove, add })
+  }
+
   /** Every skill group with an active skill and its DPS as the main skill. */
   skillChoices(): Promise<{ groups: SkillChoice[] | Record<string, never>; main: number }> {
     return this.request('skill_choices')

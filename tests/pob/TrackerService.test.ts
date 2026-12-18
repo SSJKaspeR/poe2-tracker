@@ -546,6 +546,35 @@ describe.skipIf(!paths)('TrackerService passive tree view', () => {
     const farImp = unwrap(await svc.nodeImpact(far.id))
     expect(farImp.cost).toBeGreaterThan(5)
     expect(unwrap(await svc.treeLayout()).nodes.filter((n) => n.alloc && n.kind !== 'start').length).toBe(15)
+
+    // Respec plan: remove the least useful point, take the best one, all together.
+    const plan = unwrap(await svc.treePlan([leaf.id], [best.id]))
+    expect(plan.removedIds.length).toBe(leaf.cost)
+    expect(plan.addedIds).toEqual(expect.arrayContaining(best.pathIds!))
+    expect(plan.gained.length + plan.lost.length).toBeGreaterThan(0)
+    expect(plan.changes.length).toBeGreaterThan(0)
+    expect(unwrap(await svc.treePlan([], [])).changes).toEqual([])
+
+    // Skills: each with its DPS as the main skill; damage profile of the main one.
+    const skills = unwrap(await svc.skillChoices())
+    expect(skills.groups.filter((g) => g.main)).toHaveLength(1)
+    const profile = unwrap(await svc.damageProfile())
+    expect(profile.types.reduce((a, d) => a + d.share, 0)).toBeCloseTo(1, 5)
+
+    // Trade: current values of the item, bases of the same kind with one proposed.
+    const tw = unwrap(await svc.tradeWeights('Weapon 1'))
+    expect(tw.bases!.list.length).toBeGreaterThan(3)
+    expect(tw.bases!.list.every((b) => !b.name.startsWith('Metadata/'))).toBe(true)
+    expect(tw.bases!.best).toBeTruthy()
+    expect(tw.weaponDps!.total).toBeGreaterThan(0)
+
+    // Picking another skill saves a new version; every calculation follows it.
+    const other = skills.groups.find((g) => !g.main)
+    if (other) {
+      const snap = unwrap(await svc.setMainSkill(other.group))
+      expect(snap.info.mainSkill).toBeTruthy()
+      expect(svc.status().build!.versionLabel).toMatch(/^Main skill: /)
+    }
   })
 })
 
@@ -612,7 +641,9 @@ describe.skipIf(!paths)('TrackerService loot filter', () => {
     expect(reply.calls!.every((c) => c.ok)).toBe(true)
     expect(toolOutputs).toHaveLength(7)
     for (const out of toolOutputs) expect(out).not.toMatch(/^(Error|Unknown|Not in|Could not)/m)
-    expect(toolOutputs[3]).toMatch(/Takes ~\d point/)
+    // The respec planner: the node is taken with its path, its lines listed.
+    expect(toolOutputs[3]).toMatch(/takes [1-9]\d* \(paths included\)/)
+    expect(toolOutputs[3]).toMatch(/Lines gained: /)
     expect(toolOutputs[4]).toMatch(/Multishot I → /)
     expect(toolOutputs[6]).toMatch(/^Item tested: /)
     // Two-value weapon stats are written as the game does (the value is their average).
@@ -678,7 +709,7 @@ describe.skipIf(!paths)('TrackerService loot filter', () => {
     expect(real).toContain('Not used on this character.')
     expect(passives).toMatch(/node\(s\) mention "lightning damage"/)
     expect(uniques).toMatch(/unique\(s\) found/)
-    expect(passiveTest).toMatch(/^Takes ~\d+ point\(s\)/)
+    expect(passiveTest).toMatch(/takes [1-9]\d* \(paths included\)/)
     expect(uniqueTest).toMatch(/ in Boots \(average rolls\): /)
     expect(unwrap(await svc.buildSnapshot())!.stats).toEqual(before)
   })

@@ -9,6 +9,7 @@ import axios from 'axios'
 import { isLang, langFromLocale, translator, type Lang, type Translator } from '../shared/i18n'
 import { itemVerdict, summarizeImpact } from '../shared/impact'
 import { normalizeFontScale, type FontScale } from '../shared/fontScale'
+import { keyChanges, sumModLines } from '../shared/statChanges'
 import { resolveBuildCode, type FetchText } from '../core/pob/buildSource'
 import { computeVerdicts, type VerdictBuild } from '../core/verdicts/verdicts'
 import { formatCurrency } from '../renderer/src/format'
@@ -48,6 +49,7 @@ import type {
   OptimisationsDTO,
   TreeLayoutDTO,
   SkillChoicesDTO,
+  TreePlanDTO,
   DamageProfileDTO,
   NodeImpactDTO,
   ItemSheetDTO,
@@ -805,7 +807,7 @@ export class TrackerService extends EventEmitter {
           const r = await this.pob!.treeSwap(c.add.pathIds, c.remove.ids)
           const imp = summarizeImpact(r.diff, {}, t)
           if (imp.score > 0.5) {
-            swaps.push({ remove: c.remove.name, removePoints: c.remove.cost, add: c.add.name, addPoints: c.add.cost, score: imp.score, impact: imp.lines })
+            swaps.push({ remove: c.remove.name, removeId: c.remove.id, removePoints: c.remove.cost, add: c.add.name, addId: c.add.id, addPoints: c.add.cost, score: imp.score, impact: imp.lines })
           }
         }
         swaps.sort((a, b) => b.score - a.score)
@@ -830,6 +832,30 @@ export class TrackerService extends EventEmitter {
     )
     if (res.ok && this.activeVersionId() === versionId) this.optimisationCache = { versionId, lang, value: res.value }
     return res
+  }
+
+  /** A respec plan (nodes to remove and to take), calculated together by PoB. */
+  async treePlan(remove: number[], add: number[]): Promise<Result<TreePlanDTO>> {
+    if (!this.pob) return { ok: false, error: this.pobMessage() }
+    if (!this.activeBuild()) return { ok: false, error: this.t('Import your build first') }
+    await this.pobReady
+    const ints = (xs: unknown) => (Array.isArray(xs) ? xs.map(Number).filter(Number.isFinite) : [])
+    const res = await wrap(() => this.withPob(() => this.pob!.treePlan(ints(remove), ints(add))))
+    if (!res.ok) return res
+    const r = res.value
+    const list = <T,>(v: T[] | Record<string, never>): T[] => (Array.isArray(v) ? v : [])
+    const imp = summarizeImpact(r.diff, r.before, this.t)
+    return {
+      ok: true,
+      value: {
+        removedIds: list(r.removedIds),
+        addedIds: list(r.addedIds),
+        lost: sumModLines(list(r.lost)),
+        gained: sumModLines(list(r.gained)),
+        changes: keyChanges(r.diff),
+        impact: imp.lines
+      }
+    }
   }
 
   /** Skills the calculations can use, with their DPS as the main skill (cached per version). */
@@ -1212,9 +1238,10 @@ export class TrackerService extends EventEmitter {
         const slots = snap.ok && snap.value ? (snap.value.items ?? []).map((i) => i.slot) : []
         // The build in detail (damage types, defences, gems, keystones), so the AI understands why it works.
         const details = await wrap(() => this.withPob(() => this.pob!.buildBreakdown()))
+        const context = await this.aiChatContext()
         const chat = new ToolChat(
           { provider: p, model: this.aiModel(p), apiKey: this.aiKey(p), ollamaUrl: this.ollamaUrl },
-          chatSystem(this.getLanguage(), brief.value.user, slots, details.ok ? breakdownText(details.value) : null),
+          chatSystem(this.getLanguage(), brief.value.user, slots, details.ok ? breakdownText(details.value) : null, context),
           buildTools(this.buildCalc(slots)),
           this.http
         )
@@ -1239,12 +1266,59 @@ export class TrackerService extends EventEmitter {
   }
 
   /** Calculations the chat can run, on the active build (each one undone). */
+  /**
+   * What the app knows besides PoB's numbers, for the AI chat: every skill's DPS (and which one
+   * the calculations use), the gear's quick wins, the guide followed and how far the player is,
+   * and how their maps go. Each part is skipped when unavailable.
+   */
+  private async aiChatContext(): Promise<string[]> {
+    const out: string[] = []
+    const skills = await this.skillChoices()
+    if (skills.ok && skills.value.groups.length) {
+      out.push('--- Skills: DPS each would have as the main skill (PoB). The app calculates everything on the one marked "main" ---')
+      for (const g of [...skills.value.groups].sort((a, b) => b.dps - a.dps)) out.push(`${g.name}: ${Math.round(g.dps)} DPS${g.main ? ' (main)' : ''}`)
+    }
+    const gear = await this.gearCheck()
+    const wins = gear.ok ? gear.value.flatMap((g) => g.findings.filter((f) => f.level !== 'info').map((f) => `${g.slot}: ${f.message}`)) : []
+    if (wins.length) out.push('--- Gear: quick wins the app found ---', ...wins.slice(0, 12))
+    const guide = await this.guideComparison()
+    if (guide.ok && guide.value) {
+      const g = guide.value
+      out.push(`--- Guide the player follows: ${g.guideName} (${[g.guideInfo.ascendancy ?? g.guideInfo.className, g.guideInfo.level ? `level ${g.guideInfo.level}` : null, g.guideInfo.mainSkill].filter(Boolean).join(', ')}) ---`)
+      const far = g.slots.filter((s) => s.status !== 'match' && s.status !== 'not_in_guide').slice(0, 8)
+      for (const s of far) {
+        const miss = s.missing.slice(0, 3).map((m) => m.text)
+        out.push(`${s.slot}: ${s.status}${s.guide ? `, guide has ${s.guide.name}` : ''}${miss.length ? `; missing ${miss.join(', ')}` : ''}`)
+      }
+      if (g.tree) {
+        const nodes = [...g.tree.missing.keystones, ...g.tree.missing.notables].slice(0, 8).map((n) => `${n.name} (#${n.id})`)
+        if (nodes.length) out.push(`Guide passives not taken yet: ${nodes.join(', ')}`)
+      }
+      if (g.skills) {
+        const diff = g.skills.skills.filter((s) => s.status !== 'match').map((s) => `${s.skill}${s.missingSupports.length ? ` (missing ${s.missingSupports.join(', ')})` : ''}`)
+        if (diff.length) out.push(`Guide gems different: ${diff.slice(0, 6).join('; ')}`)
+      }
+    }
+    const verdicts = await this.verdicts()
+    if (verdicts.length) out.push('--- What the app sees in the player\'s maps, bosses and build (last 30 days) ---', ...verdicts.slice(0, 8).map((v) => `${v.title}: ${v.detail}`))
+    out.push(
+      '--- App tools the player can use (point to them when useful) ---',
+      'Build tab: "Calculations use: … change" picks the skill every number follows; "Your gear" ranks upgrades per slot; "Find an upgrade on trade" opens a weighted trade search (3 prefixes / 3 suffixes, base, weapon DPS); "Optimisations" lists the best passives and supports; "Passive tree" shows the tree and a respec plan; "Compare with a guide build". Dashboard: "Compare an item" (paste an item, PoB calculates it).'
+    )
+    return out
+  }
+
   private buildCalc(slots: string[]): BuildCalc {
     const pob = () => this.pob!
     return {
       slots: () => slots,
       treeOptions: () => this.withPob(() => pob().treeOptions()),
       treeSwap: (add, remove) => this.withPob(() => pob().treeSwap(add, remove)),
+      treePlan: async (remove, add) => {
+        const r = await this.withPob(() => pob().treePlan(remove, add))
+        const list = <T,>(v: T[] | Record<string, never>): T[] => (Array.isArray(v) ? v : [])
+        return { removedIds: list(r.removedIds), addedIds: list(r.addedIds), lost: list(r.lost), gained: list(r.gained), before: r.before, diff: r.diff }
+      },
       supportOptions: (tryIds) => this.withPob(() => pob().supportOptions(tryIds)),
       modImpact: (slot) => this.withPob(() => pob().modImpact(slot)),
       tradeWeights: (slot) => this.withPob(() => pob().tradeWeights(slot)),

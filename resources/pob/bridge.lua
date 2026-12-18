@@ -1001,6 +1001,59 @@ function commands.tree_swap(req)
 	return { diff = diff(before, pickStats(calcFunc({ addNodes = add, removeNodes = remove }))) }
 end
 
+-- A respec plan: remove some allocated nodes (and what hangs on them) and take others (with
+-- the shortest path), calculated together. Returns the nodes really removed / taken, the
+-- lines lost and gained, and what changes on the character.
+function commands.tree_plan(req)
+	requireBuild()
+	local spec = build.spec
+	local calcFunc, baseOutput = build.calcsTab:GetMiscCalculator()
+	local removeSet, removed = {}, {}
+	for _, id in ipairs(req.remove or {}) do
+		local n = spec.nodes[tonumber(id)]
+		if n and n.alloc and n.type ~= "ClassStart" and n.type ~= "AscendClassStart" then
+			for _, dep in ipairs(n.depends or { n }) do
+				if not removeSet[dep] then
+					removeSet[dep] = true
+					removeSet[dep.id] = true
+					removed[#removed + 1] = dep
+				end
+			end
+		end
+	end
+	local addSet, added = {}, {}
+	for _, id in ipairs(req.add or {}) do
+		local n = spec.nodes[tonumber(id)]
+		if n and not n.alloc then
+			for _, p in ipairs(n.path or { n }) do
+				if not addSet[p] and not p.alloc then
+					addSet[p] = true
+					added[#added + 1] = p
+				end
+			end
+		end
+	end
+	local function lines(list)
+		local out = {}
+		for _, n in ipairs(list) do
+			for _, line in ipairs(n.sd or {}) do out[#out + 1] = line end
+		end
+		return out
+	end
+	local function ids(list)
+		local out = {}
+		for _, n in ipairs(list) do out[#out + 1] = n.id end
+		return out
+	end
+	local before = pickStats(baseOutput)
+	local after = pickStats(calcFunc({ addNodes = addSet, removeNodes = removeSet }))
+	return {
+		removedIds = ids(removed), addedIds = ids(added),
+		lost = lines(removed), gained = lines(added),
+		before = before, diff = diff(before, after),
+	}
+end
+
 -- Support gems of the main skill: what each current support brings (disabled → recalculated),
 -- what each compatible support not used elsewhere would add, and the best replacements.
 function commands.support_options(req)

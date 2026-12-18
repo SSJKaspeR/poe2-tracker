@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import type { ImpactLine, NodeImpactDTO, OptimisationsDTO, TreeLayoutDTO, TreeNodeDTO } from '@shared/ipc'
+import type { ImpactLine, NodeImpactDTO, OptimisationsDTO, TreeLayoutDTO, TreeNodeDTO, TreePlanDTO } from '@shared/ipc'
+import { ChangeBars } from './ChangeBars'
 import type { Translator } from '@shared/i18n'
 import { Button, Card } from './Card'
 import { useT, useTracker } from '../store'
@@ -18,6 +19,7 @@ const C = {
   ai: '#38bdf8',
   path: '#fde68a',
   search: '#e879f9',
+  plan: '#22c55e',
   selected: '#ffffff'
 }
 
@@ -85,6 +87,11 @@ export function PassiveTree() {
   const [impactBusy, setImpactBusy] = useState(false)
   const [hover, setHover] = useState<{ node: TreeNodeDTO; x: number; y: number } | null>(null)
   const [query, setQuery] = useState('')
+  // Respec plan: allocated nodes to remove, nodes to take; PoB calculates them together.
+  const [plan, setPlan] = useState<{ remove: number[]; add: number[] }>({ remove: [], add: [] })
+  const [planResult, setPlanResult] = useState<TreePlanDTO | null>(null)
+  const [planBusy, setPlanBusy] = useState(false)
+  const planRequest = useTracker((s) => s.treePlanRequest)
   const canvasRef = useRef<HTMLCanvasElement>(null)
   const wrapRef = useRef<HTMLDivElement>(null)
   const view = useRef<View>({ cx: 0, cy: 0, scale: 0.05 })
@@ -97,6 +104,8 @@ export function PassiveTree() {
     setSelected(null)
     setImpact(null)
     setError(null)
+    setPlan({ remove: [], add: [] })
+    setPlanResult(null)
     if (versionId === null) return
     let cancelled = false
     setLoading(true)
@@ -150,6 +159,42 @@ export function PassiveTree() {
 
   const selectedPath = useMemo(() => new Set(impact?.pathIds ?? []), [impact])
 
+  // A plan sent from elsewhere (respec ideas).
+  useEffect(() => {
+    if (planRequest) setPlan({ remove: planRequest.remove, add: planRequest.add })
+  }, [planRequest?.nonce])
+
+  // Recalculate the plan when it changes (debounced: several clicks in a row).
+  useEffect(() => {
+    if (plan.remove.length + plan.add.length === 0) {
+      setPlanResult(null)
+      return
+    }
+    let cancelled = false
+    setPlanBusy(true)
+    const timer = setTimeout(() => {
+      void window.tracker.getTreePlan(plan.remove, plan.add).then((r) => {
+        if (cancelled) return
+        setPlanBusy(false)
+        setPlanResult(r.ok ? r.value : null)
+      })
+    }, 250)
+    return () => {
+      cancelled = true
+      clearTimeout(timer)
+    }
+  }, [plan])
+
+  const planRemoved = useMemo(() => new Set(planResult?.removedIds ?? plan.remove), [planResult, plan])
+  const planAdded = useMemo(() => new Set(planResult?.addedIds ?? plan.add), [planResult, plan])
+
+  function togglePlan(id: number, kind: 'remove' | 'add') {
+    setPlan((p) => {
+      const list = p[kind]
+      return { ...p, [kind]: list.includes(id) ? list.filter((x) => x !== id) : [...list, id] }
+    })
+  }
+
   const draw = useCallback(() => {
     const canvas = canvasRef.current
     if (!canvas || !layout) return
@@ -175,6 +220,10 @@ export function PassiveTree() {
     const linkTone = (a: TreeNodeDTO, b: TreeNodeDTO): string | null => {
       const inSel = (id: number) => selectedPath.has(id) || id === selected
       if (impact && inSel(a.id) && inSel(b.id)) return removing ? C.remove : C.path
+      const gone = (n: TreeNodeDTO) => planRemoved.has(n.id)
+      const comes = (n: TreeNodeDTO) => planAdded.has(n.id)
+      if ((gone(a) && (b.alloc || gone(b))) || (gone(b) && (a.alloc || gone(a)))) return C.remove
+      if ((comes(a) && (b.alloc || comes(b))) || (comes(b) && (a.alloc || comes(a)))) return C.plan
       if (a.alloc && b.alloc) return C.linkAlloc
       if ((suggestion.path.has(a.id) || a.alloc) && (suggestion.path.has(b.id) || b.alloc) && (suggestion.path.has(a.id) || suggestion.path.has(b.id)))
         return C.suggest
@@ -220,10 +269,11 @@ export function PassiveTree() {
         ctx.lineTo(x - r, y)
         ctx.closePath()
       } else ctx.arc(x, y, r, 0, Math.PI * 2)
-      ctx.fillStyle = n.alloc ? C.alloc : n.kind === 'mastery' ? '#292524' : C.nodeFill
+      const planned = planRemoved.has(n.id) ? 'remove' : planAdded.has(n.id) ? 'add' : null
+      ctx.fillStyle = planned === 'remove' ? '#7f1d1d' : planned === 'add' ? C.plan : n.alloc ? C.alloc : n.kind === 'mastery' ? '#292524' : C.nodeFill
       ctx.fill()
       ctx.lineWidth = Math.max(1, r * 0.25)
-      ctx.strokeStyle = n.alloc ? C.alloc : C.node
+      ctx.strokeStyle = planned === 'remove' ? C.remove : planned === 'add' ? C.plan : n.alloc ? C.alloc : C.node
       ctx.stroke()
 
       const rings: string[] = []
@@ -249,7 +299,7 @@ export function PassiveTree() {
         ctx.fillText(n.name, x, y + r + 13 * (rootPx / 16))
       }
     }
-  }, [layout, byId, selected, selectedPath, impact, focusIds, suggestion, searchIds, fontScale])
+  }, [layout, byId, selected, selectedPath, impact, focusIds, suggestion, searchIds, fontScale, planRemoved, planAdded])
 
   const redraw = useCallback(() => {
     cancelAnimationFrame(frame.current)
@@ -474,6 +524,18 @@ export function PassiveTree() {
               <span>{t('Click a node: PoB calculates taking it (shortest path) or removing it.')}</span>
             </div>
 
+            {plan.remove.length + plan.add.length > 0 && (
+              <RespecPlan
+                t={t}
+                plan={plan}
+                result={planResult}
+                busy={planBusy}
+                byId={byId}
+                onDrop={togglePlan}
+                onClear={() => setPlan({ remove: [], add: [] })}
+              />
+            )}
+
             <div className="mt-3 min-h-[4.5rem] rounded-md border border-stone-800 bg-stone-950/60 p-3 text-sm" data-testid="node-impact" aria-live="polite">
               {!selNode && <p className="text-stone-500">{t('No node selected.')}</p>}
               {selNode && (
@@ -487,6 +549,19 @@ export function PassiveTree() {
                   {selNode.stats.length > 0 && <div className="mt-1 text-xs text-sky-200">{selNode.stats.join(' · ')}</div>}
                   {impactBusy && <p className="mt-2 text-stone-400">{t('PoB is calculating…')}</p>}
                   {impact && impact.id === selNode.id && <ImpactText t={t} impact={impact} byId={byId} />}
+                  {selNode.kind !== 'mastery' && selNode.kind !== 'start' && !selNode.asc && (
+                    <button
+                      type="button"
+                      className="mt-2 rounded border border-stone-700 px-2 py-0.5 text-xs text-stone-300 hover:bg-stone-800"
+                      onClick={() => togglePlan(selNode.id, selNode.alloc ? 'remove' : 'add')}
+                    >
+                      {(selNode.alloc ? plan.remove : plan.add).includes(selNode.id)
+                        ? t('Take it out of the respec plan')
+                        : selNode.alloc
+                          ? t('Respec plan: remove it')
+                          : t('Respec plan: take it')}
+                    </button>
+                  )}
                 </>
               )}
             </div>
@@ -537,6 +612,104 @@ function ImpactText({ t, impact, byId }: { t: Translator; impact: NodeImpactDTO;
           <span className="text-stone-500">{t('No change to your key numbers.')}</span>
         )}
       </div>
+    </div>
+  )
+}
+
+/** The respec plan: points out and in, every line lost and gained, and the key numbers before → after. */
+function RespecPlan({
+  t,
+  plan,
+  result,
+  busy,
+  byId,
+  onDrop,
+  onClear
+}: {
+  t: Translator
+  plan: { remove: number[]; add: number[] }
+  result: TreePlanDTO | null
+  busy: boolean
+  byId: Map<number, TreeNodeDTO>
+  onDrop: (id: number, kind: 'remove' | 'add') => void
+  onClear: () => void
+}) {
+  const out = result?.removedIds.length ?? 0
+  const inn = result?.addedIds.length ?? 0
+  const chip = (id: number, kind: 'remove' | 'add') => {
+    const n = byId.get(id)
+    return (
+      <button
+        key={`${kind}-${id}`}
+        type="button"
+        title={t('Take it out of the respec plan')}
+        onClick={() => onDrop(id, kind)}
+        className={`rounded px-1.5 py-0.5 ${kind === 'remove' ? 'bg-red-950/70 text-red-300' : 'bg-emerald-950/70 text-emerald-300'}`}
+      >
+        {n?.name ?? `#${id}`} ×
+      </button>
+    )
+  }
+  return (
+    <div className="mt-3 rounded-md border border-stone-700 bg-stone-950/60 p-3 text-sm" data-testid="respec-plan">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div className="font-medium text-stone-100">{t('Respec plan')}</div>
+        <div className="flex items-center gap-3 text-xs">
+          {result && (
+            <span className="tabular-nums">
+              <span className="text-red-300">−{out}</span> / <span className="text-emerald-300">+{inn}</span> {t('points')} ·{' '}
+              <span className={inn - out > 0 ? 'text-amber-300' : 'text-stone-400'}>
+                {inn - out > 0 ? t('needs {n} more points', { n: inn - out }) : inn - out < 0 ? t('{n} points left', { n: out - inn }) : t('same points')}
+              </span>
+            </span>
+          )}
+          <button type="button" className="text-stone-500 hover:text-stone-300" onClick={onClear}>
+            {t('Clear')}
+          </button>
+        </div>
+      </div>
+      <div className="mt-2 flex flex-wrap gap-1 text-xs">
+        {plan.remove.map((id) => chip(id, 'remove'))}
+        {plan.add.map((id) => chip(id, 'add'))}
+      </div>
+      {busy && !result && <p className="mt-2 text-xs text-stone-400">{t('PoB is calculating…')}</p>}
+      {result && (
+        <>
+          <div className="mt-3">
+            <ChangeBars changes={result.changes} />
+          </div>
+          <div className="mt-3 grid gap-3 text-xs md:grid-cols-2">
+            <div>
+              <div className="mb-1 font-medium uppercase tracking-wide text-red-300">{t('You lose')}</div>
+              {result.lost.length === 0 ? (
+                <p className="text-stone-500">—</p>
+              ) : (
+                <ul className="space-y-0.5">
+                  {result.lost.map((l) => (
+                    <li key={l.text} className="text-red-200/90">
+                      − {l.text}
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </div>
+            <div>
+              <div className="mb-1 font-medium uppercase tracking-wide text-emerald-300">{t('You gain')}</div>
+              {result.gained.length === 0 ? (
+                <p className="text-stone-500">—</p>
+              ) : (
+                <ul className="space-y-0.5">
+                  {result.gained.map((l) => (
+                    <li key={l.text} className="text-emerald-200/90">
+                      + {l.text}
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </div>
+          </div>
+        </>
+      )}
     </div>
   )
 }

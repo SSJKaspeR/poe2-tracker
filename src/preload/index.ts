@@ -29,6 +29,7 @@ const api: TrackerApi = {
   getOptimisations: () => ipcRenderer.invoke('build:optimisations'),
   getTreeLayout: () => ipcRenderer.invoke('tree:layout'),
   getSkillChoices: () => ipcRenderer.invoke('build:skill-choices'),
+  getTreePlan: (remove: number[], add: number[]) => ipcRenderer.invoke('tree:plan', remove, add),
   setMainSkill: (group: number) => ipcRenderer.invoke('build:set-main-skill', group),
   getDamageProfile: () => ipcRenderer.invoke('build:damage-profile'),
   getNodeImpact: (id: number) => ipcRenderer.invoke('tree:node-impact', id),

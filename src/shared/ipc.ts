@@ -1,3 +1,4 @@
+import type { KeyChange } from './statChanges'
 import type { ImpactLine, ItemVerdict } from './impact'
 export type { ImpactLine, ItemVerdict } from './impact'
 // Types shared between the main process, the preload script and the renderer.
@@ -434,6 +435,8 @@ export interface TrackerApi {
   getOptimisations(): Promise<Result<OptimisationsDTO>>
   getTreeLayout(): Promise<Result<TreeLayoutDTO>>
   getSkillChoices(): Promise<Result<SkillChoicesDTO>>
+  /** Respec plan: remove some nodes, take others, all calculated together. */
+  getTreePlan(remove: number[], add: number[]): Promise<Result<TreePlanDTO>>
   /** Use another skill for every calculation (saved as a new build version). */
   setMainSkill(group: number): Promise<Result<BuildSnapshotDTO>>
   getDamageProfile(): Promise<Result<DamageProfileDTO>>
@@ -563,6 +566,18 @@ export interface ItemSheetDTO {
 }
 
 /** Passive tree and support gem suggestions for the active build. */
+/** A respec plan calculated by PoB: what really goes, what comes, what changes. */
+export interface TreePlanDTO {
+  /** Every node removed (with the ones hanging on them) and taken (with their paths). */
+  removedIds: number[]
+  addedIds: number[]
+  /** Passive lines lost / gained, added up ("+20% increased Energy Shield"). */
+  lost: { text: string; count: number }[]
+  gained: { text: string; count: number }[]
+  changes: KeyChange[]
+  impact: ImpactLine[]
+}
+
 /** Skills the calculations can use, with their DPS as the main skill. */
 export interface SkillChoicesDTO {
   groups: { group: number; name: string; label: string | null; dps: number; main: boolean }[]
@@ -617,11 +632,11 @@ export interface OptimisationsDTO {
     /** Allocated points that bring the least (respec candidates). */
     removes: { id: number; name: string; kind: string; stats: string[]; cost: number; ids?: number[]; loss: number; impact: ImpactLine[] }[]
     /** Remove + add, calculated together by PoB. */
-    swaps: { remove: string; removePoints: number; add: string; addPoints: number; score: number; impact: ImpactLine[] }[]
+    swaps: { remove: string; removeId: number; removePoints: number; add: string; addId: number; addPoints: number; score: number; impact: ImpactLine[] }[]
   }
   supports: {
     skill: string | null
-    current: { name: string; score: number; impact: ImpactLine[]; note: string | null }[]
+    current: { name: string; score: number; impact: ImpactLine[]; note: string | null; changes: KeyChange[] }[]
     /** Compatible supports not used elsewhere (PoE 2: one copy each), best of each family. */
     candidates: {
       id: string
@@ -636,8 +651,9 @@ export interface OptimisationsDTO {
       replaces: string | null
       /** Cost problems: mana per use, mana running out, not enough Spirit. */
       costs: ImpactLine[]
+      changes: KeyChange[]
     }[]
-    swaps: { remove: string; add: string; score: number; impact: ImpactLine[]; costs: ImpactLine[] }[]
+    swaps: { remove: string; add: string; score: number; impact: ImpactLine[]; costs: ImpactLine[]; changes: KeyChange[] }[]
     error?: string
   } | null
 }

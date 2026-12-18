@@ -6,6 +6,23 @@ Free, open source companion app for Path of Exile 2. Not affiliated with or endo
 SmartScreen shows a warning — click "More info" then "Run anyway". Once installed, the app updates itself
 (footer: "Restart to update").
 
+## New in 0.1.3
+
+- **Your gear** (Build tab): one visual card instead of four blocks of text — a tile per slot (upgrade rank and
+  gain, quick wins, empty sockets), the chosen slot's details below. Fractured lines are never "replace first".
+- **Why these stats**: the main skill's damage types as one bar, and an explanation when damage is gained as extra
+  or converted (e.g. chaos gained from all damage: base damage of any type counts).
+- **Skill used for calculations**: shown on the Character card, with every skill's DPS; pick another one and all
+  advice follows it.
+- **Trade search**: the "only upgrades" minimum follows the stats you keep; a base type proposed for your level
+  (any base can be picked); minimum weapon DPS; a note on what the ranking estimates.
+- **Respec plan** on the passive tree: remove some points, take others, and see the points, every line lost and
+  gained, and your key numbers before → after.
+- **Support gems** as a visual link: what each support brings, better supports with a DPS bar, the link after the
+  change with every key number before → after.
+- **AI chat** knows more: damage gained as extra / converted, every skill's DPS, the guide you follow, your gear's
+  quick wins, your maps; it can test any respec on the tree and points you to the app's tools.
+
 ## New in 0.1.2
 
 - The installed version and the update state always show at the bottom right (they could stay blank).

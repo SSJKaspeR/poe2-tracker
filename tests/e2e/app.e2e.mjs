@@ -265,6 +265,8 @@ try {
   await opt.getByText(/Best next points/).waitFor({ timeout: 60_000 })
   // The e2e build only punches: a clear message, not an engine error.
   await opt.getByText(/No skill gem in your main skill group/).waitFor({ timeout: 5_000 })
+  // The skill every calculation uses is shown, with the list of skills on demand.
+  await win.getByTestId('main-skill').getByText('Calculations use:').waitFor({ timeout: 5_000 })
   if (/\.lua:\d+/.test(await opt.innerText())) fail('raw engine error shown')
   await opt.scrollIntoViewIfNeeded()
   await win.screenshot({ path: join(SHOTS, 'screenshot-optimisations.png') })
@@ -283,6 +285,12 @@ try {
   const impactBox = treeCard.getByTestId('node-impact')
   await impactBox.getByText(addName, { exact: true }).waitFor({ timeout: 10_000 })
   await impactBox.getByText(/Taking it costs \d+ points?/).waitFor({ timeout: 30_000 })
+  // Respec plan: the node goes into the plan, PoB calculates it with its path.
+  await impactBox.getByRole('button', { name: 'Respec plan: take it' }).click()
+  const respec = treeCard.getByTestId('respec-plan')
+  await respec.getByText(/\+\d+ points/).waitFor({ timeout: 30_000 })
+  await respec.getByText('You gain').waitFor({ timeout: 5_000 })
+  await respec.getByRole('button', { name: 'Clear' }).click()
   await impactBox.getByText(/PoB:|No change to your key numbers/).first().waitFor({ timeout: 5_000 })
   // Search, zoom, pan and a click on the canvas do not break the page.
   await treeCard.getByLabel('Search the tree').fill('Life')
@@ -340,6 +348,13 @@ try {
   if (!and || and.filters[0]?.value?.min !== 100) fail(`required life min: ${JSON.stringify(tq.query?.stats)}`)
   if (tq.query?.filters?.type_filters?.filters?.category?.option !== 'armour.chest') fail('category')
   if (tq.query?.filters?.trade_filters?.filters?.price?.max !== 3) fail('max price')
+  // A base is proposed for the character's level and sent as the item type; no weapon DPS on armour.
+  const baseName = await trade.getByLabel('Base type').inputValue()
+  if (!baseName || tq.query?.type !== baseName) fail(`base type: ${baseName} / ${tq.query?.type}`)
+  if (tq.query?.filters?.equipment_filters) fail('weapon DPS filter on an armour')
+  // The upgrade minimum is the current item's score on the stats kept (it has the required life).
+  const weight = tq.query?.stats?.find((x) => x.type === 'weight')
+  if (!(weight?.value?.min > 0)) fail(`upgrade minimum: ${JSON.stringify(weight)}`)
   await trade.getByRole('button', { name: 'Show fewer stats' }).click()
   await trade.getByRole('button', { name: 'Open trade search' }).scrollIntoViewIfNeeded()
   await win.screenshot({ path: join(SHOTS, 'screenshot-trade.png') })

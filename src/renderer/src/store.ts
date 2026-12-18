@@ -11,9 +11,18 @@ export interface TreeFocus {
   nonce: number
 }
 
+/** A respec to show in the tree's planner (e.g. from a "respec idea"). */
+export interface TreePlanRequest {
+  remove: number[]
+  add: number[]
+  nonce: number
+}
+
 interface TrackerStore {
   treeFocus: TreeFocus | null
   showOnTree: (f: Omit<TreeFocus, 'nonce'>) => void
+  treePlanRequest: TreePlanRequest | null
+  planOnTree: (p: { remove: number[]; add: number[] }) => void
   status: AppStatus | null
   runs: RunDTO[]
   presets: PresetDTO[]
@@ -23,6 +32,11 @@ interface TrackerStore {
 }
 
 export const useTracker = create<TrackerStore>((set) => ({
+  treePlanRequest: null,
+  planOnTree: (p) => {
+    set({ treePlanRequest: { ...p, nonce: Date.now() + Math.random() } })
+    document.getElementById('passive-tree')?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+  },
   treeFocus: null,
   showOnTree: (f) => {
     set({ treeFocus: { ...f, nonce: Date.now() + Math.random() } })

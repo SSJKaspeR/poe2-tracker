@@ -158,6 +158,17 @@ Dashboard verdicts once calculated.
 Tests: `tests/unit/optimisations.test.ts`; engine test on a Lightning Arrow build with a bow equipped (without a
 bow the skill deals no damage and no support changes anything); e2e (card, clear message for a build with no gem).
 
+### 0.1.3: gear card, skill choice, respec plan, gem view, trade base
+
+| Part | How | Tests |
+|---|---|---|
+| Skill used for calculations | bridge `skill_choices` (DPS of each group as main), `set_main_skill` → new build version | engine (one main, new version "Main skill: …"); e2e (line shown) |
+| Damage profile | `build_breakdown` → `gains` (GainAs / ConvertTo per type, with sources) | unit `damageExplain.test.ts`; engine (shares add up to 1) |
+| Respec plan | bridge `tree_plan`: removed with `depends`, taken with `path`; lines summed (`sumModLines`) | unit `statChanges.test.ts`; engine; e2e (take a node, plan shown) |
+| Gem view | `changes` (key numbers) on supports / candidates / swaps | visual check |
+| Trade | `current` value per stat, `bases` (names, not game paths; best: weapons base DPS, armour defences, none for jewellery), `weaponDps`; query `type` + `equipment_filters` | unit `tradeQuery.test.ts`; engine; e2e (base sent as type, minimum > 0) |
+| AI | context: skills' DPS, gear quick wins, guide gaps, verdicts, app tools; `test_passive_change` uses the respec plan | unit `aiBuildTools.test.ts`; engine (AI chat tests) |
+
 ### Passive tree view
 
 | Part | How | Rules |

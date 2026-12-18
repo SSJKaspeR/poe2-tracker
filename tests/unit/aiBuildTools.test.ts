@@ -113,6 +113,31 @@ describe('build calculations for the AI', () => {
     expect(await tools.find((t) => t.name === 'test_passive_change')!.run({ add: ['Dexterity'] })).toMatch(/several nodes are named "Dexterity": use its #id \(#3, #4\)/)
   })
 
+  it('with the respec planner: any node by id, lines lost and gained, the whole change', async () => {
+    const plans: unknown[] = []
+    const calc: BuildCalc = {
+      ...fakeCalc(),
+      treePlan: async (remove, add) => {
+        plans.push({ remove, add })
+        return {
+          removedIds: [7, 8],
+          addedIds: [9, 10, 2],
+          lost: ['+5 to Strength', '+5 to Strength'],
+          gained: ['+10% increased maximum Life'],
+          before: { Life: 1000, TotalEHP: 2000 },
+          diff: { Life: { before: 1000, after: 1100, delta: 100 } }
+        }
+      }
+    }
+    const tool = buildTools(calc).find((t) => t.name === 'test_passive_change')!
+    const res = await tool.run({ add: ['#12345'], remove: ['Useless Node'] })
+    expect(plans).toEqual([{ remove: [7], add: [12345] }])
+    expect(res).toContain('Removes 2 point(s)')
+    expect(res).toContain('takes 3')
+    expect(res).toContain('Lines lost: +10 to Strength')
+    expect(res).toContain('Lines gained: +10% increased maximum Life')
+  })
+
   it('support swap, item lines, slot checks', async () => {
     const calc = fakeCalc()
     expect(await tool(calc, 'test_support_swap').run({ remove: 'Brutality', add: 'Martial Tempo' })).toContain('Brutality → Martial Tempo: Total DPS 1,000 → 1,080')
