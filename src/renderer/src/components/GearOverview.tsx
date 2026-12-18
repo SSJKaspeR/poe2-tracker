@@ -134,7 +134,7 @@ export function GearOverview({ items, gear, onTrade }: { items: Slot[]; gear: Ge
                   aria-pressed={isSel}
                   onClick={() => setSelected(s.slot)}
                   className={`flex min-h-[5.5rem] flex-col rounded-md border p-2 text-left transition ${
-                    isSel ? 'border-ember-500 bg-stone-800/70' : top ? 'border-ember-800/70 bg-stone-900 hover:border-ember-600' : 'border-stone-800 bg-stone-900 hover:border-stone-600'
+                    isSel ? 'border-ember-500 bg-stone-800/70' : top ? 'border-ember-500/40 bg-stone-900 hover:border-ember-500/80' : 'border-stone-800 bg-stone-900 hover:border-stone-600'
                   }`}
                 >
                   <div className="flex items-center justify-between gap-1 text-xs">
