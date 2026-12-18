@@ -3,6 +3,7 @@ import type { GearCheckDTO, ItemSheetDTO, RuneAdviceDTO, UpgradePriorityDTO } fr
 import type { Translator } from '@shared/i18n'
 import { Button, Card } from './Card'
 import { useMoney, useT, useTracker } from '../store'
+import { DamageStrip } from './BuildSkill'
 
 const RARITY_COLOR: Record<string, string> = {
   UNIQUE: 'text-orange-300',
@@ -100,6 +101,7 @@ export function GearOverview({ items, gear, onTrade }: { items: Slot[]; gear: Ge
         <p className="text-sm text-stone-500">{t('No item in the imported build.')}</p>
       ) : (
         <>
+          <DamageStrip />
           <div className="mb-3 flex flex-wrap gap-2 text-xs" data-testid="gear-summary">
             {quick > 0 ? (
               <span className="rounded-full bg-amber-950/60 px-2 py-0.5 text-amber-300">

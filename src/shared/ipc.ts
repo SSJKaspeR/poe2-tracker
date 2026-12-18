@@ -413,6 +413,10 @@ export interface TrackerApi {
   /** Passive tree and support gem suggestions (a few seconds the first time per build version). */
   getOptimisations(): Promise<Result<OptimisationsDTO>>
   getTreeLayout(): Promise<Result<TreeLayoutDTO>>
+  getSkillChoices(): Promise<Result<SkillChoicesDTO>>
+  /** Use another skill for every calculation (saved as a new build version). */
+  setMainSkill(group: number): Promise<Result<BuildSnapshotDTO>>
+  getDamageProfile(): Promise<Result<DamageProfileDTO>>
   getNodeImpact(id: number): Promise<Result<NodeImpactDTO>>
   /** Equipped items line by line, with what each line brings. */
   getItemSheets(): Promise<Result<ItemSheetDTO[]>>
@@ -539,6 +543,18 @@ export interface ItemSheetDTO {
 }
 
 /** Passive tree and support gem suggestions for the active build. */
+/** Skills the calculations can use, with their DPS as the main skill. */
+export interface SkillChoicesDTO {
+  groups: { group: number; name: string; label: string | null; dps: number; main: boolean }[]
+}
+
+/** Where the main skill's damage comes from: types, and damage gained as extra / converted. */
+export interface DamageProfileDTO {
+  skill: string | null
+  types: { type: string; share: number }[]
+  gains: { kind: 'gain' | 'convert'; from: string; to: string; pct: number; sources: string[] }[]
+}
+
 export interface TreeNodeDTO {
   id: number
   x: number

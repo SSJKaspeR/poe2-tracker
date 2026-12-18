@@ -1023,6 +1023,97 @@ local function num(t, k)
 	return nil
 end
 
+-- Damage the main skill gains as extra or converts to another type ("Gain 40% of Damage as
+-- Extra Chaos", conversions), with where it comes from: it explains why stats of one type
+-- also raise another (base damage of any type feeds a "gain as extra chaos").
+local DAMAGE_TYPES = { "Physical", "Fire", "Cold", "Lightning", "Chaos" }
+local GAIN_SOURCES = { "", "Physical", "Fire", "Cold", "Lightning", "Elemental", "NonChaos", "Chaos" }
+local function damageGains()
+	local env = build.calcsTab.mainEnv
+	local skill = env and env.player and env.player.mainSkill
+	if not skill or not skill.skillModList then return {} end
+	local list, cfg = skill.skillModList, skill.skillCfg
+	local out = {}
+	for _, kind in ipairs({ "GainAs", "ConvertTo" }) do
+		for _, to in ipairs(DAMAGE_TYPES) do
+			for _, from in ipairs(GAIN_SOURCES) do
+				if from ~= to then
+					local name = from .. "Damage" .. kind .. to
+					local ok, rows = pcall(function() return list:Tabulate("BASE", cfg, name) end)
+					if ok and rows and #rows > 0 then
+						local total, sources, seen = 0, {}, {}
+						for _, row in ipairs(rows) do
+							total = total + (row.value or 0)
+							local mod = row.mod or {}
+							local label
+							for _, tag in ipairs(mod) do
+								if type(tag) == "table" and tag.effectName then label = tag.effectName end
+							end
+							label = label or tostring(mod.source or ""):gsub("^[^:]*:", ""):gsub("^%d+:", "")
+							if label ~= "" and not seen[label] then
+								seen[label] = true
+								sources[#sources + 1] = label
+							end
+						end
+						if total > 0 then
+							out[#out + 1] = { kind = kind == "GainAs" and "gain" or "convert", from = from == "" and "All" or from, to = to, pct = total, sources = sources }
+						end
+					end
+				end
+			end
+		end
+	end
+	return out
+end
+
+-- Every skill group with an active skill, and the DPS it would have as the main skill (what
+-- all the app's calculations use). The main skill is put back afterwards.
+function commands.skill_choices()
+	requireBuild()
+	local skills = build.skillsTab
+	local current = build.mainSocketGroup
+	local list = {}
+	for i, group in ipairs(skills.socketGroupList or {}) do
+		local name
+		for _, gem in ipairs(group.gemList or {}) do
+			local granted = gem.gemData and gem.gemData.grantedEffect
+			if gem.enabled ~= false and granted and not granted.support and granted.name then
+				name = name or granted.name
+			end
+		end
+		if name and group.enabled ~= false then
+			list[#list + 1] = { group = i, name = name, label = group.label ~= "" and group.label or nil, slot = group.slot, main = i == current }
+		end
+	end
+	for _, entry in ipairs(list) do
+		build.mainSocketGroup = entry.group
+		build.buildFlag = true
+		runCallback("OnFrame")
+		local out = build.calcsTab.mainOutput
+		entry.dps = num(out, "CombinedDPS") or 0
+		local env = build.calcsTab.mainEnv
+		local skill = env and env.player and env.player.mainSkill
+		local grant = skill and skill.activeEffect and skill.activeEffect.grantedEffect
+		entry.calculated = grant and grant.name or entry.name
+	end
+	build.mainSocketGroup = current
+	build.buildFlag = true
+	runCallback("OnFrame")
+	return { groups = list, main = current }
+end
+
+-- Use another skill group as the main skill: every calculation follows it.
+function commands.set_main_skill(req)
+	requireBuild()
+	local group = tonumber(req.group)
+	local groups = build.skillsTab.socketGroupList or {}
+	if not group or not groups[group] then error("unknown skill group " .. tostring(req.group)) end
+	build.mainSocketGroup = group
+	build.buildFlag = true
+	runCallback("OnFrame")
+	return { info = buildInfo(), stats = pickStats(build.calcsTab.mainOutput), items = equippedItems() }
+end
+
 -- Where the main skill's damage comes from, and what protects the character.
 function commands.build_breakdown()
 	requireBuild()
@@ -1043,7 +1134,7 @@ function commands.build_breakdown()
 		critChance = num(src, "CritChance"), critMultiplier = num(src, "CritMultiplier"), hitChance = num(src, "HitChance"),
 		projectiles = num(out, "ProjectileCount"), areaRadiusMetres = num(out, "AreaOfEffectRadiusMetres"),
 		bleedDps = num(out, "BleedDPS"), igniteDps = num(out, "IgniteDPS"), poisonDps = num(out, "PoisonDPS"),
-		manaCost = num(out, "ManaCost"), damageTypes = types,
+		manaCost = num(out, "ManaCost"), damageTypes = types, gains = damageGains(),
 	}
 	local defence = {
 		life = num(out, "Life"), energyShield = num(out, "EnergyShield"), mana = num(out, "Mana"), ward = num(out, "Ward"),

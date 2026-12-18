@@ -47,6 +47,8 @@ import type {
   RuneAdviceDTO,
   OptimisationsDTO,
   TreeLayoutDTO,
+  SkillChoicesDTO,
+  DamageProfileDTO,
   NodeImpactDTO,
   ItemSheetDTO,
   UpgradePriorityDTO,
@@ -107,6 +109,8 @@ export class TrackerService extends EventEmitter {
   private priorityCache: { versionId: number; lang: Lang; value: UpgradePriorityDTO[] } | null = null
   private optimisationCache: { versionId: number; lang: Lang; value: OptimisationsDTO } | null = null
   private treeLayoutCache: { versionId: number; lang: Lang; value: TreeLayoutDTO } | null = null
+  private skillChoicesCache: { versionId: number; lang: Lang; value: SkillChoicesDTO } | null = null
+  private damageProfileCache: { versionId: number; lang: Lang; value: DamageProfileDTO } | null = null
   private stopped = false
   private readonly filterDirs: string[]
   private readonly logFn?: (msg: string) => void
@@ -826,6 +830,75 @@ export class TrackerService extends EventEmitter {
     )
     if (res.ok && this.activeVersionId() === versionId) this.optimisationCache = { versionId, lang, value: res.value }
     return res
+  }
+
+  /** Skills the calculations can use, with their DPS as the main skill (cached per version). */
+  async skillChoices(): Promise<Result<SkillChoicesDTO>> {
+    if (!this.pob) return { ok: false, error: this.pobMessage() }
+    const versionId = this.activeVersionId()
+    if (versionId === null) return { ok: false, error: this.t('Import your build first') }
+    const hit = this.cached(this.skillChoicesCache)
+    if (hit) return { ok: true, value: hit }
+    const lang = this.getLanguage()
+    await this.pobReady
+    const res = await wrap(() => this.withPob(() => this.pob!.skillChoices()))
+    if (!res.ok) return res
+    const groups = Array.isArray(res.value.groups) ? res.value.groups : []
+    const value: SkillChoicesDTO = {
+      groups: groups.map((g) => ({ group: g.group, name: g.name, label: g.label ?? null, dps: g.dps, main: g.main }))
+    }
+    if (this.activeVersionId() === versionId) this.skillChoicesCache = { versionId, lang, value }
+    return { ok: true, value }
+  }
+
+  /** Use another skill for every calculation: saved as a new version of the build. */
+  async setMainSkill(group: number): Promise<Result<BuildSnapshotDTO>> {
+    if (!this.pob) return { ok: false, error: this.pobMessage() }
+    const active = this.activeBuild()
+    if (!active) return { ok: false, error: this.t('Import your build first') }
+    await this.pobReady
+    const res = await wrap(() => this.withPob(async () => {
+      const snap = await this.pob!.setMainSkill(group)
+      const { code } = await this.pob!.exportCode()
+      const v = this.builds.addVersion(active.buildId, {
+        pobCode: code,
+        label: this.t('Main skill: {skill}', { skill: snap.info.mainSkill ?? '?' }),
+        stats: snap.stats
+      })
+      this.setSetting('activeBuildVersionId', String(v.id))
+      return snap
+    }))
+    this.emitStatus()
+    return res
+  }
+
+  /** Where the main skill's damage comes from (types, gained as extra, converted). */
+  async damageProfile(): Promise<Result<DamageProfileDTO>> {
+    if (!this.pob) return { ok: false, error: this.pobMessage() }
+    const versionId = this.activeVersionId()
+    if (versionId === null) return { ok: false, error: this.t('Import your build first') }
+    const hit = this.cached(this.damageProfileCache)
+    if (hit) return { ok: true, value: hit }
+    const lang = this.getLanguage()
+    await this.pobReady
+    const res = await wrap(() => this.withPob(() => this.pob!.buildBreakdown()))
+    if (!res.ok) return res
+    const o = res.value.offence
+    const gains = Array.isArray(o.gains) ? o.gains : []
+    const value: DamageProfileDTO = {
+      skill: res.value.info.mainSkill ?? null,
+      types: (Array.isArray(o.damageTypes) ? o.damageTypes : []).map((d) => ({ type: d.type, share: d.share })),
+      gains: gains.map((g) => ({
+        kind: g.kind,
+        from: g.from,
+        to: g.to,
+        pct: g.pct,
+        // A passive node shows up as its id: name it as the tree.
+        sources: [...new Set((Array.isArray(g.sources) ? g.sources : []).map((s) => (/^\d+$/.test(s) ? this.t('passive tree') : s)))]
+      }))
+    }
+    if (this.activeVersionId() === versionId) this.damageProfileCache = { versionId, lang, value }
+    return { ok: true, value }
   }
 
   /** The passive tree of the build, to draw (cached per build version). */

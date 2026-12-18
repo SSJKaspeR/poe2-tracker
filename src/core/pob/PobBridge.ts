@@ -293,6 +293,16 @@ export class PobBridge {
     return this.request('search_passives', { query, limit })
   }
 
+  /** Every skill group with an active skill and its DPS as the main skill. */
+  skillChoices(): Promise<{ groups: SkillChoice[] | Record<string, never>; main: number }> {
+    return this.request('skill_choices')
+  }
+
+  /** Make another skill group the main skill (every calculation follows it). */
+  setMainSkill(group: number): Promise<BuildSnapshot> {
+    return this.request('set_main_skill', { group })
+  }
+
   /** The passive tree to draw: positions, kinds, stats, links, allocated nodes. */
   treeLayout(): Promise<TreeLayout> {
     return this.request('tree_layout')
@@ -537,6 +547,26 @@ export interface BreakdownOffence {
   poisonDps?: number
   manaCost?: number
   damageTypes: { type: string; average: number; share: number }[]
+  /** Damage gained as extra / converted to another type by the main skill, with its sources. */
+  gains?: DamageGain[] | Record<string, never>
+}
+
+export interface DamageGain {
+  kind: 'gain' | 'convert'
+  /** Source type, or "All" for "Gain x% of Damage as Extra …". */
+  from: string
+  to: string
+  pct: number
+  sources: string[] | Record<string, never>
+}
+
+export interface SkillChoice {
+  group: number
+  name: string
+  label?: string
+  slot?: string
+  main: boolean
+  dps: number
 }
 
 export interface BreakdownDefence {

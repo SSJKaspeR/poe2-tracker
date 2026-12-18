@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import type { BuildSnapshotDTO, BuildVersionDTO, GearCheckDTO, StatMap } from '@shared/ipc'
 import { Card } from '../components/Card'
 import { GearOverview } from '../components/GearOverview'
+import { MainSkillPicker } from '../components/BuildSkill'
 import { Optimisations } from '../components/Optimisations'
 import { PassiveTree } from '../components/PassiveTree'
 import { AiExplain } from '../components/AiExplain'
@@ -86,6 +87,7 @@ export function BuildPage() {
               .filter(Boolean)
               .join(' · ')}
           </div>
+          <MainSkillPicker current={info?.mainSkill} />
           {snapshot && <Warnings stats={snapshot.stats} />}
           <div className="mt-3">
             <AiExplain topic={{ kind: 'build' }} label={t('Ask the AI coach: what to improve first?')} resetKey={versionId} />
